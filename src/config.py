@@ -1,0 +1,69 @@
+"""Dataclass configs, loadable from YAML with dotted CLI overrides."""
+from dataclasses import dataclass, field, asdict
+import hashlib
+import json
+import yaml
+
+
+@dataclass
+class DataConfig:
+    p: int = 113
+    train_frac: float = 0.3
+    val_frac: float = 0.1  # remainder is test
+    split_seed: int = 0
+
+
+@dataclass
+class ModelConfig:
+    d_model: int = 128
+    n_heads: int = 4
+    d_mlp: int = 512
+    n_layers: int = 1
+    init_seed: int = 0
+
+
+@dataclass
+class TrainConfig:
+    seed: int = 0
+    lr: float = 1e-3
+    weight_decay: float = 1.0
+    betas: tuple = (0.9, 0.98)
+    steps: int = 40000
+    batch_size: int = 0  # 0 = full batch over the training split
+    eval_every: int = 100
+    ckpt_log_points: int = 60  # log-spaced checkpoints
+    ckpt_every: int = 0  # additional regular checkpoints (0 = off)
+    target_val_acc: float = 0.95
+    sustain_evals: int = 5  # consecutive evals at/above target
+    device: str = "cuda"
+    run_dir: str = "results/teacher"
+
+
+@dataclass
+class Config:
+    data: DataConfig = field(default_factory=DataConfig)
+    model: ModelConfig = field(default_factory=ModelConfig)
+    train: TrainConfig = field(default_factory=TrainConfig)
+
+    def to_dict(self):
+        return asdict(self)
+
+    def hash(self):
+        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode()).hexdigest()[:12]
+
+
+def load_config(path, overrides=()):
+    """Load YAML, then apply overrides like 'train.steps=2000'."""
+    with open(path) as f:
+        raw = yaml.safe_load(f) or {}
+    for o in overrides:
+        key, val = o.split("=", 1)
+        sec, name = key.split(".")
+        raw.setdefault(sec, {})[name] = yaml.safe_load(val)
+    cfg = Config(
+        data=DataConfig(**raw.get("data", {})),
+        model=ModelConfig(**raw.get("model", {})),
+        train=TrainConfig(**raw.get("train", {})),
+    )
+    cfg.train.betas = tuple(cfg.train.betas)
+    return cfg
