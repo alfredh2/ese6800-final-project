@@ -85,3 +85,9 @@ Code: `scripts/run_seeds.py` (now takes `--root --teacher-dir --split-seed`), `s
 
 ### Status
 Phase 1 validation experiments complete; awaiting decision on whether Phase 1 is sufficiently validated before Phase 2.
+
+---
+
+## 2026-10-17 (final) — Phase 1 closed
+
+Per project decision, Phase 1 is complete with the 30 paired comparisons; no more baseline training for now. Final interpretation is in `PHASE1_SUMMARY.md` (KD converged 29/30 vs 23/30 supervised; earlier in 21/30 pairs; lower RMST in all 3 configs; 22.2% marginal student FLOP reduction under the 30k cap; advantage largest where supervised often failed; no claim about circuit formation since none were measured; limitations: 3 independent configs, right-censoring, untuned hyperparameters). Next: Phase 2 (Fourier/circuit measurements).
