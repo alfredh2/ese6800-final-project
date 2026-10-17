@@ -37,6 +37,11 @@ class TrainConfig:
     sustain_evals: int = 5  # consecutive evals at/above target
     device: str = "cuda"
     run_dir: str = "results/teacher"
+    init_path: str = ""  # if set: load initial weights from here (created if missing)
+    loss: str = "ce"  # "ce" or "kd"
+    kd_alpha: float = 0.5
+    kd_temperature: float = 2.0
+    teacher_run_dir: str = "results/teacher"  # used when loss == "kd"
 
 
 @dataclass

@@ -8,8 +8,21 @@ from .checkpointing import env_info, load_checkpoint, log_spaced_steps, save_che
 from .data import build_dataset, save_split
 from .evaluate import evaluate
 from .metrics import MetricsLogger, first_sustained_step
-from .losses import ce_loss
+from .losses import ce_loss, kd_loss
 from .model import build_model, forward_flops
+
+
+def load_teacher(run_dir, device):
+    """Frozen, eval-mode teacher rebuilt from its run dir (final checkpoint)."""
+    from .config import Config, DataConfig, ModelConfig, TrainConfig
+    c = json.load(open(os.path.join(run_dir, 'run_info.json')))['config']
+    cfg = Config(DataConfig(**c['data']), ModelConfig(**c['model']), TrainConfig(**c['train']))
+    m = build_model(cfg.model, cfg.data.p).to(device)
+    m.load_state_dict(torch.load(os.path.join(run_dir, 'checkpoints', f'step_{cfg.train.steps:07d}.pt'), map_location=device)['model'])
+    m.eval()
+    for p in m.parameters():
+        p.requires_grad_(False)
+    return m, cfg
 
 
 def train(cfg, resume_from=None):
@@ -23,9 +36,12 @@ def train(cfg, resume_from=None):
     save_split(split, os.path.join(run_dir, "split.npz"))
     model = build_model(cfg.model, cfg.data.p).to(device)
     # Fresh saved initialization, so other runs can start from identical weights.
-    init_path = os.path.join(run_dir, "init.pt")
-    if not os.path.exists(init_path):
+    init_path = tc.init_path or os.path.join(run_dir, "init.pt")
+    if os.path.exists(init_path):
+        model.load_state_dict(torch.load(init_path, map_location=device)["model"])
+    else:
         torch.save({"model": model.state_dict()}, init_path)
+    torch.save({"model": model.state_dict()}, os.path.join(run_dir, "init.pt"))
     opt = torch.optim.AdamW(model.parameters(), lr=tc.lr, weight_decay=tc.weight_decay, betas=tc.betas)
 
     start = 0
@@ -38,6 +54,21 @@ def train(cfg, resume_from=None):
 
     xtr, ytr = data["train"]
     n_tr = len(xtr)
+    cost = {"loss": tc.loss}
+    teacher_logits = None
+    if tc.loss == "kd":
+        teacher, tcfg = load_teacher(tc.teacher_run_dir, device)
+        assert tcfg.data == cfg.data, "teacher and student must share the dataset split"
+        sync = torch.cuda.synchronize if device.startswith("cuda") else (lambda: None)
+        sync(); t0 = time.perf_counter()
+        with torch.no_grad():
+            teacher_logits = teacher(xtr)  # cached once; teacher never runs again
+        sync()
+        cost.update(teacher_inference_s=time.perf_counter() - t0,
+                    teacher_inference_flops=forward_flops(teacher, n_tr),
+                    teacher_train_flops=json.load(open(os.path.join(tc.teacher_run_dir, "summary.json")))["final"]["train_flops"],
+                    kd_alpha=tc.kd_alpha, kd_temperature=tc.kd_temperature)
+        del teacher
     bs = tc.batch_size or n_tr
     ckpt_steps = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     logger = MetricsLogger(run_dir)
@@ -50,12 +81,13 @@ def train(cfg, resume_from=None):
         if device.startswith("cuda"):
             torch.cuda.synchronize()
 
-    def log_eval(step, ce_loss):
+    def log_eval(step, ce_loss, kd=None):
         # Eval time is excluded from elapsed training time.
         tr_loss, tr_acc = evaluate(model, xtr, ytr)
         va_loss, va_acc = evaluate(model, *data["val"])
         logger.log({"step": step, "train_loss": tr_loss, "train_acc": tr_acc, "val_loss": va_loss,
-                    "val_acc": va_acc, "ce_loss": tr_loss if ce_loss is None else ce_loss, "kd_loss": 0.0,
+                    "val_acc": va_acc, "ce_loss": tr_loss if ce_loss is None else ce_loss,
+                    "kd_loss": 0.0 if kd is None else kd,
                     "elapsed_s": train_time, "train_flops": step * flops_per_step})
 
     if start == 0:
@@ -70,14 +102,18 @@ def train(cfg, resume_from=None):
         else:
             idx = torch.randint(0, n_tr, (bs,), device=device, generator=gen)
             xb, yb = xtr[idx], ytr[idx]
-        loss = ce_loss(model(xb), yb)
+        if tc.loss == "kd":
+            tl = teacher_logits if bs == n_tr else teacher_logits[idx]
+            loss, ce_c, kd_c = kd_loss(model(xb), tl, yb, tc.kd_alpha, tc.kd_temperature)
+        else:
+            loss = ce_c = ce_loss(model(xb), yb); kd_c = None
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()
         sync(); train_time += time.perf_counter() - t0
 
         if step % tc.eval_every == 0 or step in ckpt_steps or step == tc.steps:
-            log_eval(step, loss.item())
+            log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item())
         if step in ckpt_steps:
             save_checkpoint(run_dir, step, model, opt, cfg, {"val_acc": logger.rows[-1]["val_acc"]},
                             with_optimizer=(step == tc.steps))
@@ -86,7 +122,9 @@ def train(cfg, resume_from=None):
     steps = [r["step"] for r in logger.rows]
     conv = first_sustained_step(steps, [r["val_acc"] for r in logger.rows], tc.target_val_acc, tc.sustain_evals)
     summary = {"final": logger.rows[-1], "target_val_acc": tc.target_val_acc,
-               "first_sustained_step": conv,
+               "first_sustained_step": conv, "cost": cost,
+               "student_train_time_s": logger.rows[-1]["elapsed_s"],
+               "student_train_flops": logger.rows[-1]["train_flops"],
                "reached_target": conv is not None}
     with open(os.path.join(run_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
