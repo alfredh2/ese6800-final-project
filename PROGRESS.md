@@ -55,3 +55,39 @@ Newest entries at the bottom. Branch: `feat/pipeline-foundation`.
 ### Next (not started)
 - Phase 2: Fourier embedding diagnostic, restricted/excluded loss, causal ablations; compare supervised vs KD circuit formation.
 - Candidate follow-ups: multiple teacher seeds and splits, tuned-baseline control (weight decay), longer budget for censored runs.
+
+---
+
+## 2026-10-17 (later) — Phase 1 robustness: 3 teachers × 3 splits × 10 pairs
+
+Setup: Config A = existing (teacher init 0, split 0, student seeds 100–109, `results/teacher`, `results/seeds`); B = (teacher init 1, split 1) in `results/config_B/`; C = (teacher init 2, split 2) in `results/config_C/`. Same architecture, hyperparameters (lr 1e-3, wd 1.0, full batch, T=2, α=0.5), 30,000-step cap, student seeds 100–109. Teacher logits are cached per config; within every pair both students start from identical weights (asserted). Splits are different draws (disjointness of train sets across configs was not required; only that seeds differ). No tuning. Existing runs untouched.
+
+Code: `scripts/run_seeds.py` (now takes `--root --teacher-dir --split-seed`), `scripts/aggregate_configs.py`. Outputs in `results/phase1_robustness/`: `summary.md/json`, `all_pairs.md/csv` (all 30 pairs), `aggregate_curves_by_config.png`, `config_comparison.png`, `paired_steps_all.png`.
+
+### Results
+- **Teachers:** all converged. Sustained-95% val step A 7,414 / B 5,900 / C 4,900; final val and test accuracy 1.0 for all three; identical cost (4.18e14 FLOPs, ~77 s).
+- **Reliability (converged within 30k):** supervised 6/10, 7/10, 10/10 (23/30); KD 10/10, 9/10, 10/10 (29/30). Non-converged: A/100,101,102,106 supervised; B/102 both (KD ended at val acc 0.50, supervised 0.05), B/103, B/105 supervised.
+- **KD earlier / later / tie (truncated at cap):** A 8/2/0, B 7/2/1 (B/102 both censored), C 6/4/0; overall 21/8/1.
+- **RMST through 30k (steps), sup → KD, paired bootstrap 95% CI of difference:** A 21,995 → 15,630, diff 6,365 [1,380, 11,220]; B 22,810 → 17,930, diff 4,880 [−985, 10,185]; C 11,580 → 10,310, diff 1,270 [−3,260, 6,060]; all 30: 18,795 → 14,623, diff 4,172 [1,112, 7,188] (relative reduction 22.2% [6.9%, 34.1%]). Hierarchical bootstrap (resample configs, then pairs): diff [313, 7,980], relative [2.4%, 35.0%].
+- **Compute (marginal student, lower bound since censored runs charged 30k steps):** FLOP saving A 28.9%, B 21.4%, C 11.0%, all 22.2%; wall-clock saving 24.5%, 16.4%, 5.1%, 17.2%.
+- **Fully accounted, one teacher for one student:** (KD + cache + teacher)/supervised ≈ 6.0×, 5.9×, 11.0×, 7.0× pooled. **Break-even students sharing one teacher** (formula / brute-force verified): FLOPs, teacher charged 30k steps: A 18.3/19, B 23.9/24, C 92.0/93, pooled 28.0/29; if teacher stopped at its own convergence: 5–6 pooled (A 5, B 5, C 16); by wall-clock: pooled 12.
+
+### Takeaways
+- Direction of effect holds in all three configs (KD RMST lower each time), but effect size shrinks from A to C and CIs for B and C individually include zero. In C, supervised students converge reliably and fast, and KD is slower in 4/10 pairs.
+- Most of the KD advantage in A and B comes from reliability: KD rescues supervised runs that stall in the memorization phase. It is not a uniform acceleration of the grokking transition. KD is not immune either (B/102 failed).
+- Compute: marginal student saving is real (~11–29% of FLOPs by config) but teacher cost dominates unless amortized over dozens of students (or cut by early-stopping the teacher).
+
+### Caveats
+- Teacher init and split vary together; only 3 independent teacher/split configs. Pair-level pooled CIs treat the 30 pairs as independent, which is optimistic (pairs within a config share teacher and split); the hierarchical interval is the more honest one but is coarse with 3 clusters. Avoid strong significance claims.
+- RMST differences are lower bounds on the true advantage (censoring is mostly on the supervised side). Mean/median over converged runs only are biased low and should not be used for comparison.
+- Wall-clock times come from sequential runs on one GPU; FLOPs are analytic and exclude KD loss arithmetic. Hyperparameters (especially weight decay) untuned.
+- Teacher is trained to full 30k steps in all costings unless stated.
+
+### Status
+Phase 1 validation experiments complete; awaiting decision on whether Phase 1 is sufficiently validated before Phase 2.
+
+---
+
+## 2026-10-17 (final) — Phase 1 closed
+
+Per project decision, Phase 1 is complete with the 30 paired comparisons; no more baseline training for now. Final interpretation is in `PHASE1_SUMMARY.md` (KD converged 29/30 vs 23/30 supervised; earlier in 21/30 pairs; lower RMST in all 3 configs; 22.2% marginal student FLOP reduction under the 30k cap; advantage largest where supervised often failed; no claim about circuit formation since none were measured; limitations: 3 independent configs, right-censoring, untuned hyperparameters). Next: Phase 2 (Fourier/circuit measurements).

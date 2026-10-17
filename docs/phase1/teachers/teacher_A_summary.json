@@ -1,0 +1,18 @@
+{
+  "final": {
+    "step": 30000,
+    "train_loss": 9.666452919261627e-08,
+    "train_acc": 1.0,
+    "val_loss": 2.0241022151088438e-07,
+    "val_acc": 1.0,
+    "ce_loss": 9.666489605727546e-08,
+    "kd_loss": 0.0,
+    "elapsed_s": 77.18695947179003,
+    "train_flops": 418293711360000
+  },
+  "target_val_acc": 0.95,
+  "first_sustained_step": 7414,
+  "reached_target": true,
+  "test_loss": 2.991585719571181e-07,
+  "test_acc": 1.0
+}

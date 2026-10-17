@@ -1,7 +1,23 @@
 # Interpretability-Accelerated Knowledge Distillation
 
-Modular addition `(a + b) mod 113` with a one-layer transformer. Current status: dataset, model,
-supervised training loop, configs, tests. KD, Fourier analysis and plots are not implemented yet.
+**Central question:** can information about the timing and extent of computational circuit formation during
+training make knowledge distillation (KD) more compute-efficient? The primary goal is a training-efficiency
+improvement, not just finding interpretable features. Task: modular addition `(a + b) mod 113` with a
+one-layer transformer (Nanda et al. 2023 setup).
+
+## Project phases
+| Phase | Goal | Status |
+|---|---|---|
+| 1. Baseline training dynamics | Train a teacher and paired supervised / logit-KD students; track full trajectories and compare generalization | **Complete** ([summary](PHASE1_SUMMARY.md), [results](docs/phase1/)) |
+| 2. Identify and track circuit formation | Measure Fourier circuit emergence in saved checkpoints (embedding/weight Fourier decomposition, Fourier restricted/excluded loss, causal frequency and component ablations, representational similarity); determine whether KD accelerates, skips, or changes circuit development | Not started |
+| 3. Interpretability-guided interventions | Based on Phase 2: (A) development-aware circuit alignment (early/middle/late/continuous/circuit-triggered), (B) interpretability-informed data scheduling, (C) development-aware progressive distillation using circuit maturity to pick teacher checkpoints | Not started |
+| 4. Systems evaluation | Compare supervised, logit KD and continuous circuit distillation by FLOPs and wall-clock to a target accuracy, final accuracy, accuracy-vs-compute curves, and interpretability overhead; report marginal and fully accounted cost (teacher training, cached logits, student optimization, analysis) | Not started |
+
+Phase 1 result in brief: KD converged in 29/30 paired runs vs 23/30 for supervised training, was earlier in 21/30
+pairs, and had lower restricted mean convergence time in all three teacher/split configurations (22.2% marginal
+student-FLOP reduction under the 30,000-step cap). Caveats: three independent teacher/split configurations,
+right-censoring, untuned hyperparameters, and no circuits measured yet. See `PHASE1_SUMMARY.md` and the running log in
+`PROGRESS.md`.
 
 ## Setup
     python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # torch needs a CUDA 12.8 wheel for RTX 50-series

@@ -1,0 +1,23 @@
+{
+  "final": {
+    "step": 30000,
+    "train_loss": 1.0188119144130791e-07,
+    "train_acc": 1.0,
+    "val_loss": 2.1866061306895335e-07,
+    "val_acc": 1.0,
+    "ce_loss": 1.018812590834372e-07,
+    "kd_loss": 0.0,
+    "elapsed_s": 64.62148123222505,
+    "train_flops": 107464147200000
+  },
+  "target_val_acc": 0.95,
+  "first_sustained_step": 17900,
+  "cost": {
+    "loss": "ce"
+  },
+  "student_train_time_s": 64.62148123222505,
+  "student_train_flops": 107464147200000,
+  "reached_target": true,
+  "test_loss": 2.1447373730211195e-07,
+  "test_acc": 1.0
+}
