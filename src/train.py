@@ -3,12 +3,12 @@ import json
 import os
 import time
 import torch
-import torch.nn.functional as F
 
 from .checkpointing import env_info, load_checkpoint, log_spaced_steps, save_checkpoint
 from .data import build_dataset, save_split
 from .evaluate import evaluate
 from .metrics import MetricsLogger, first_sustained_step
+from .losses import ce_loss
 from .model import build_model, forward_flops
 
 
@@ -70,7 +70,7 @@ def train(cfg, resume_from=None):
         else:
             idx = torch.randint(0, n_tr, (bs,), device=device, generator=gen)
             xb, yb = xtr[idx], ytr[idx]
-        loss = F.cross_entropy(model(xb), yb)
+        loss = ce_loss(model(xb), yb)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()

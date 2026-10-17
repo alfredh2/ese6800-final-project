@@ -5,8 +5,9 @@ train:
   lr: 1.0e-3
   weight_decay: 1.0
   betas: [0.9, 0.98]
-  steps: 40000
+  steps: 30000
   batch_size: 0
   eval_every: 100
   ckpt_log_points: 60
+  ckpt_every: 250
   run_dir: results/teacher
