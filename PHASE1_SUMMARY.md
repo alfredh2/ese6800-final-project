@@ -26,5 +26,18 @@ Final summary of Phase 1 (baseline training dynamics). Phase 1 is complete; no f
 - **Measurement:** FLOPs are analytic matmul counts and exclude KD loss arithmetic; wall-clock times come from sequential runs on one GPU. Split-level, teacher-seed-level and student-seed-level variance are not separately identified.
 - **Reference fidelity:** architecture and optimizer follow the TransformerLens Grokking_Demo notebook; the original Colab was not accessible, and split scheme (30/10/60, numpy) and initialization differ (see README).
 
+## Figures and tables (tracked in `docs/phase1/`)
+- All 30 paired comparisons: [`docs/phase1/all_pairs.md`](docs/phase1/all_pairs.md) (CSV alongside); full statistics and compute/break-even tables: [`docs/phase1/summary.md`](docs/phase1/summary.md).
+
+![Validation accuracy by configuration](docs/phase1/aggregate_curves_by_config.png)
+
+![Restricted mean time, speedup CI and reliability by configuration](docs/phase1/config_comparison.png)
+
+![All 30 pairs](docs/phase1/paired_steps_all.png)
+
+Teacher curves: [A](docs/phase1/teachers/teacher_A_curves.png), [B](docs/phase1/teachers/teacher_B_curves.png), [C](docs/phase1/teachers/teacher_C_curves.png). Earlier pilot results (single init-seed pair, 10-seed config-A analysis) are in `docs/phase1/pilot/`.
+
+Refresh these copies after any rerun with `scripts/export_phase1_results.sh`.
+
 ## Artifacts
-`results/phase1_robustness/` (all 30 pairs table, aggregate curves, configuration comparison, `summary.md/json`), `results/seeds/` (config A details), `PROGRESS.md` (running log). `results/` is gitignored; regenerate with `scripts/run_teacher.py`, `scripts/run_seeds.py`, `scripts/aggregate_configs.py`.
+`results/phase1_robustness/` (source of the tracked `docs/phase1/` copies), `results/seeds/` (config A details), `PROGRESS.md` (running log). `results/` is gitignored; regenerate with `scripts/run_teacher.py`, `scripts/run_seeds.py`, `scripts/aggregate_configs.py`.
