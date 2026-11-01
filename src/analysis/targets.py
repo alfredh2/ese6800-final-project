@@ -12,6 +12,8 @@ Target variants (each [N, p]; the distillation targets are their training rows):
     key_removed   = L - K = B + R   (reference 'excluded' logits; the bias/constant part is kept)
     rand_removed  = L - K_rand       (same operation with an equal-size random non-key frequency set)
     rand_only     = B + K_rand
+    onehot_matched_full = c * onehot(label), c chosen so its mean target entropy equals the full teacher's
+                    (a label-only control: no teacher information beyond the label)
     scaled_to_X   = c * L, with c chosen so the mean target entropy (at the KD temperature, over the training
                     rows) equals that of variant X: same information as the full logits, X's confidence.
 Reconstruction: key_only + key_removed - B = L exactly.
@@ -57,7 +59,7 @@ def match_scale(L, target_entropy, T, idx, lo=1e-4, hi=1e4, iters=80):
     return math.sqrt(lo * hi)
 
 
-def build_variants(L, grid, key_freqs, rand_freqs, idx_train, T=2.0):
+def build_variants(L, grid, key_freqs, rand_freqs, idx_train, T=2.0, labels=None):
     B, K, R = decompose(L, grid, key_freqs)
     Kr = grid.project(L, rand_freqs)
     v = {"full": L, "key_only": B + K, "key_removed": L - K, "rand_removed": L - Kr, "rand_only": B + Kr}
@@ -66,6 +68,13 @@ def build_variants(L, grid, key_freqs, rand_freqs, idx_train, T=2.0):
         c = match_scale(L, entropy(ref, T, idx_train), T, idx_train)
         scales[name] = c
         v[name] = c * L
+    if labels is not None:
+        # label-only control: one-hot logits scaled so the mean soft-target entropy (T, train rows) equals the full
+        # teacher's. Carries no teacher information beyond the label; isolates the effect of the KD loss form.
+        base = F.one_hot(labels, L.shape[1]).double()
+        c = match_scale(base, entropy(L, T, idx_train), T, idx_train)
+        scales["onehot_matched_full"] = c
+        v["onehot_matched_full"] = c * base
     return v, scales
 
 

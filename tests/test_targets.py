@@ -130,3 +130,26 @@ def test_training_uses_precomputed_targets(tmp_path):
     cfg.train.teacher_logits_path = str(tmp_path / "bad.pt")
     with pytest.raises(AssertionError):
         train(cfg)
+
+
+def test_onehot_control_matches_full_entropy_and_carries_only_the_label(setup):
+    g, L, key, y, idx = setup["grid"], setup["L"], setup["key"], setup["y"], setup["idx"]
+    v, scales = build_variants(L, g, key, [30, 40], idx, labels=y)
+    O = v["onehot_matched_full"]
+    assert entropy(O, 2.0, idx) == pytest.approx(entropy(L, 2.0, idx), rel=1e-5)
+    assert torch.equal(O.argmax(1), y)
+    # all non-label logits are identical (zero) -> no teacher structure beyond the label
+    mask = F.one_hot(y, P).bool()
+    assert O[~mask].abs().max() == 0 and (O[mask] > 0).all() and scales["onehot_matched_full"] > 0
+
+
+def test_kd_gradient_matches_analytic_form_with_T_squared():
+    torch.manual_seed(1)
+    N, T, alpha = 16, 2.0, 0.5
+    s = torch.randn(N, P, dtype=torch.float64, requires_grad=True)
+    t = 3 * torch.randn(N, P, dtype=torch.float64); y = torch.randint(0, P, (N,))
+    tot, ce, kl = kd_loss(s, t, y, alpha, T)
+    tot.backward()
+    expected_kd = alpha * T * (F.softmax(s.detach() / T, -1) - F.softmax(t / T, -1)) / N      # d(alpha T^2 KL)/ds, batchmean
+    expected_ce = (1 - alpha) * (F.softmax(s.detach(), -1) - F.one_hot(y, P)) / N
+    assert torch.allclose(s.grad, expected_kd + expected_ce, atol=1e-10)
