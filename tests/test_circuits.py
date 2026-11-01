@@ -124,3 +124,12 @@ def test_ablation_report_runs_and_empty_controls(tiny, grid):
     rep = ablation_report(m, data, grid, [3, 10], extra_sets=[[20]], n_random=5, seed=0)
     assert rep["logit"]["key_all"]["val_loss"] >= 0 and set(rep) >= {"baseline", "logit", "embed"}
     assert set(rep["embed"]["key_single"]) == {3, 10}
+
+
+def test_controls_capped_for_diffuse_key_sets():
+    energy = np.linspace(1, 56, 56)
+    key = list(range(1, 31))                      # 30 key frequencies -> only 26 non-key ones
+    rnd, matched, ratio = make_controls(energy, key, 5, 0)
+    assert all(len(s) == 26 and not set(s) & set(key) for s in rnd) and len(matched) == 26 and np.isfinite(ratio)
+    rnd, matched, ratio = make_controls(energy, list(range(1, 57)), 5, 0)   # no non-key frequency at all
+    assert rnd == [] and matched == [] and np.isnan(ratio)

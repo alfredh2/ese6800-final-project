@@ -3,20 +3,22 @@ For each student: candidate key frequencies are selected independently from ITS 
 (reference MLP-activation rule) and tracked through all checkpoints ('own'); the same measures are also computed
 with the configuration's TEACHER key frequencies ('teacher-referenced'). Labels, ablations and milestones are
 saved to results/analysis/pairs/<cfg>_<seed>/.
-Usage: python scripts/analyze_pair.py A 100"""
+Usage: python scripts/analyze_pair.py A 100 [OUT_ROOT]"""
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
 from src.analysis.circuits import (FourierGrid, ablation_report, causal_metrics, circuit_status, grid_forward, make_controls,
                                    milestones, neuron_frequency_stats, progress_metrics, select_key_frequencies)
 from src.analysis.fourier import embedding_spectrum
+from src.analysis.protocol import protocol_hash
 from src.analysis.loading import checkpoint_steps, load_grid_data, load_model
 
 cfg, seed = sys.argv[1], int(sys.argv[2])
+OUT_ROOT = sys.argv[3] if len(sys.argv) > 3 else "results/analysis/pairs"
 dev = "cuda"
 TEACHER = {"A": "results/teacher", "B": "results/config_B/teacher", "C": "results/config_C/teacher"}[cfg]
 ROOT = {"A": "results/seeds", "B": "results/config_B/seeds", "C": "results/config_C/seeds"}[cfg]
-out = f"results/analysis/pairs/{cfg}_{seed}"
+out = f"{OUT_ROOT}/{cfg}_{seed}"
 os.makedirs(out, exist_ok=True)
 
 
@@ -52,7 +54,7 @@ def sweep(run, sets):
 _, _, _, trows, tms = sweep(TEACHER, {"own": tkey})
 json.dump(dict(rows=trows, milestones=tms["own"], key_freqs=tkey), open(f"{out}/teacher.json", "w"))
 print("  teacher milestones", tms["own"])
-summary = {"config": cfg, "seed": seed, "teacher_run": TEACHER, "teacher_key_freqs": tkey, "teacher_neuron_counts": tcounts}
+summary = {"protocol_hash": protocol_hash(), "config": cfg, "seed": seed, "teacher_run": TEACHER, "teacher_key_freqs": tkey, "teacher_neuron_counts": tcounts}
 for cond in ("supervised", "kd"):
     run = f"{ROOT}/seed_{seed}/{cond}"
     final = checkpoint_steps(run)[-1]

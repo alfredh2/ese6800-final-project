@@ -146,21 +146,28 @@ def keep_only_embedding(model, freqs, grid, keep_dc=True):
 
 # ------------------------------------------------------------------ controls
 def make_controls(energy, key_freqs, n_random, seed):
-    """Control frequency sets of the same size as key_freqs, drawn from the non-key frequencies:
+    """Control frequency sets drawn from the non-key frequencies:
     - random: n_random uniform draws
     - energy_matched: for each key frequency (largest energy first) the unused non-key frequency whose
-      energy (given vector, indexed by k-1) is closest in log scale. Returns also the achieved log-ratio."""
+      energy (given vector, indexed by k-1) is closest in log scale. Returns also the achieved energy ratio.
+    Sets have the key set's size, capped at the number of available non-key frequencies: a diffuse candidate set
+    with more than half of all frequencies cannot be matched in size (the control then uses every non-key
+    frequency or the largest-energy subset). With no non-key frequencies, no controls exist (empty sets, nan)."""
     nf = len(energy)
     non_key = [k for k in range(1, nf + 1) if k not in set(key_freqs)]
+    m = min(len(key_freqs), len(non_key))
+    if m == 0:
+        return [], [], float("nan")
     rng = np.random.default_rng(seed)
-    random_sets = [sorted(int(x) for x in rng.choice(non_key, len(key_freqs), replace=False)) for _ in range(n_random)]
+    random_sets = [sorted(int(x) for x in rng.choice(non_key, m, replace=False)) for _ in range(n_random)]
     e = np.log(np.maximum(np.asarray(energy, dtype=float), 1e-300))
     used, matched = set(), []
-    for k in sorted(key_freqs, key=lambda k: -e[k - 1]):
+    order = sorted(key_freqs, key=lambda k: -e[k - 1])[:m]
+    for k in order:
         cand = [c for c in non_key if c not in used]
         c = min(cand, key=lambda c: abs(e[c - 1] - e[k - 1]))
         used.add(c); matched.append(c)
-    ratio = float(np.mean([np.exp(e[c - 1] - e[k - 1]) for k, c in zip(sorted(key_freqs, key=lambda k: -e[k - 1]), matched)]))
+    ratio = float(np.mean([np.exp(e[c - 1] - e[k - 1]) for k, c in zip(order, matched)]))
     return random_sets, sorted(matched), ratio
 
 
@@ -239,8 +246,9 @@ def ablation_report(model, data, grid, key_freqs, extra_sets=None, n_random=100,
     for space, ev, energy in (("logit", logit_eval, logit_e), ("embed", embed_eval, emb_e)):
         r = {"key_all": ev(key_freqs), "key_single": {int(k): ev([k]) for k in key_freqs}}
         rnd, matched, ratio = make_controls(energy, key_freqs, n_random, seed)
-        r["random_nonkey"] = _summ([ev(s) for s in rnd])
-        r["energy_matched_nonkey"] = dict(freqs=matched, mean_energy_ratio_to_key=ratio, result=ev(matched))
+        r["control_size"] = len(rnd[0]) if rnd else 0   # equals len(key_freqs) unless capped by available non-key frequencies
+        r["random_nonkey"] = _summ([ev(s) for s in rnd]) if rnd else None
+        r["energy_matched_nonkey"] = dict(freqs=matched, mean_energy_ratio_to_key=ratio, result=ev(matched)) if matched else None
         r["extra"] = {",".join(map(str, s)): ev(s) for s in (extra_sets or [])}
         r["energy"] = {"key": [energy[k - 1] for k in key_freqs], "nonkey_mean": float(np.mean([energy[k - 1] for k in range(1, p // 2 + 1) if k not in key_freqs]))}
         rep[space] = r
@@ -301,6 +309,10 @@ def causal_metrics(model, data, grid, key_freqs, rand_sets):
         return subset_metrics(L, data["labels"], data["train"]), subset_metrics(L, data["labels"], data["val"])
     t, v = ev(key_freqs)
     out = {"embabl_key_train_acc": t["acc"], "embabl_key_val_acc": v["acc"], "embabl_key_val_loss": v["loss"]}
+    if not rand_sets:  # no non-key frequencies available (key set covers every frequency)
+        out.update(embabl_rand_train_acc=float("nan"), embabl_rand_val_acc=float("nan"), embabl_rand_val_loss=float("nan"),
+                   restricted_rand_val_acc=float("nan"))
+        return out
     rs = [ev(s) for s in rand_sets]
     out["embabl_rand_train_acc"] = float(np.mean([a["acc"] for a, _ in rs]))
     out["embabl_rand_val_acc"] = float(np.mean([b["acc"] for _, b in rs]))
@@ -328,6 +340,8 @@ def circuit_status(final_val_acc, n_key, spec_frac, report, max_key=12, min_spec
     base, ablation = report["baseline"]["val_acc"], report["embed"]
     if base - ablation["key_all"]["val_acc"] < drop:
         reasons.append("key-set removal does not lower val accuracy by >= %.2f" % drop)
-    if base - ablation["random_nonkey"]["val_acc"]["mean"] > rand_drop:
+    if ablation["random_nonkey"] is None:
+        reasons.append("no non-key frequencies available for a control")
+    elif base - ablation["random_nonkey"]["val_acc"]["mean"] > rand_drop:
         reasons.append("random non-key controls also hurt")
     return ("established" if not reasons else "candidate"), reasons

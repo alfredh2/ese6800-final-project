@@ -9,7 +9,7 @@ one-layer transformer (Nanda et al. 2023 setup).
 | Phase | Goal | Status |
 |---|---|---|
 | 1. Baseline training dynamics | Train a teacher and paired supervised / logit-KD students; track full trajectories and compare generalization | **Complete** ([summary](PHASE1_SUMMARY.md), [results](docs/phase1/)) |
-| 2. Identify and track circuit formation | Measure Fourier circuit emergence in saved checkpoints (embedding/weight Fourier decomposition, Fourier restricted/excluded loss, causal frequency and component ablations, representational similarity); determine whether KD accelerates, skips, or changes circuit development | **In progress** (Steps 1–4 done on teacher + 5 representative pairs: [docs](docs/phase2/)) |
+| 2. Identify and track circuit formation | Measure Fourier circuit emergence in saved checkpoints (embedding/weight Fourier decomposition, Fourier restricted/excluded loss, causal frequency and component ablations, representational similarity); determine whether KD accelerates, skips, or changes circuit development | **Complete (analysis)** — see [Phase 2 report](docs/phase2/phase2_report.md) |
 | 3. Interpretability-guided interventions | Based on Phase 2: (A) development-aware circuit alignment (early/middle/late/continuous/circuit-triggered), (B) interpretability-informed data scheduling, (C) development-aware progressive distillation using circuit maturity to pick teacher checkpoints | Not started |
 | 4. Systems evaluation | Compare supervised, logit KD and continuous circuit distillation by FLOPs and wall-clock to a target accuracy, final accuracy, accuracy-vs-compute curves, and interpretability overhead; report marginal and fully accounted cost (teacher training, cached logits, student optimization, analysis) | Not started |
 
