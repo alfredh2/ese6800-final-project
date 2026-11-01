@@ -1,0 +1,634 @@
+{
+ "A_100": {
+  "config": "A",
+  "seed": 100,
+  "teacher_run": "results/teacher",
+  "teacher_key_freqs": [
+   5,
+   8,
+   44,
+   50
+  ],
+  "teacher_neuron_counts": {
+   "5": 188,
+   "8": 138,
+   "44": 69,
+   "50": 117
+  },
+  "supervised": {
+   "run": "results/seeds/seed_100/supervised",
+   "own_key_freqs": [
+    1,
+    3,
+    7,
+    9,
+    10,
+    14,
+    17,
+    19,
+    21,
+    23,
+    24,
+    25,
+    26,
+    27,
+    30,
+    32,
+    35,
+    36,
+    38,
+    39,
+    44,
+    45,
+    46,
+    48,
+    51,
+    53,
+    56
+   ],
+   "own_neuron_counts": {
+    "1": 1,
+    "3": 3,
+    "7": 42,
+    "9": 5,
+    "10": 12,
+    "14": 1,
+    "17": 2,
+    "19": 1,
+    "21": 12,
+    "23": 2,
+    "24": 2,
+    "25": 27,
+    "26": 30,
+    "27": 37,
+    "30": 1,
+    "32": 1,
+    "35": 2,
+    "36": 2,
+    "38": 1,
+    "39": 49,
+    "44": 1,
+    "45": 5,
+    "46": 1,
+    "48": 2,
+    "51": 6,
+    "53": 5,
+    "56": 3
+   },
+   "n_own_key": 27,
+   "frac_neurons_specialized_final": 0.0,
+   "final_val_acc": 0.01644479248238058,
+   "converged": false,
+   "generalize_step": null,
+   "status_own": "candidate",
+   "status_reasons": [
+    "model did not generalize (val acc < 0.95)",
+    "diffuse candidate set (27 > 12 frequencies)",
+    "few frequency-specialized neurons (0.00 < 0.25)",
+    "key-set removal does not lower val accuracy by >= 0.50"
+   ],
+   "milestones_own": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": 28500,
+    "generalize": null,
+    "dependence_emb": null
+   },
+   "milestones_teacher_ref": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": null,
+    "generalize": null,
+    "dependence_emb": null
+   },
+   "jaccard_own_vs_teacher": 0.03333333333333333,
+   "overlap": 1,
+   "overlap_p": 0.9353344768439108
+  },
+  "kd": {
+   "run": "results/seeds/seed_100/kd",
+   "own_key_freqs": [
+    3,
+    5,
+    8,
+    16,
+    25,
+    39,
+    44,
+    55
+   ],
+   "own_neuron_counts": {
+    "3": 10,
+    "5": 72,
+    "8": 71,
+    "16": 1,
+    "25": 4,
+    "39": 14,
+    "44": 44,
+    "55": 40
+   },
+   "n_own_key": 8,
+   "frac_neurons_specialized_final": 0.58984375,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 26750,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 22250,
+    "dominate": 27000,
+    "dependence": 21500,
+    "sufficient": 15250,
+    "generalize": 26750,
+    "dependence_emb": 20250
+   },
+   "milestones_teacher_ref": {
+    "detect": 20000,
+    "dominate": 27500,
+    "dependence": 27000,
+    "sufficient": 23750,
+    "generalize": 26750,
+    "dependence_emb": 18500
+   },
+   "jaccard_own_vs_teacher": 0.3333333333333333,
+   "overlap": 3,
+   "overlap_p": 0.007509052792071659
+  }
+ },
+ "A_104": {
+  "config": "A",
+  "seed": 104,
+  "teacher_run": "results/teacher",
+  "teacher_key_freqs": [
+   5,
+   8,
+   44,
+   50
+  ],
+  "teacher_neuron_counts": {
+   "5": 188,
+   "8": 138,
+   "44": 69,
+   "50": 117
+  },
+  "supervised": {
+   "run": "results/seeds/seed_104/supervised",
+   "own_key_freqs": [
+    21,
+    26,
+    30
+   ],
+   "own_neuron_counts": {
+    "21": 91,
+    "26": 50,
+    "30": 115
+   },
+   "n_own_key": 3,
+   "frac_neurons_specialized_final": 0.6796875,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 16000,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 3500,
+    "dominate": 16500,
+    "dependence": 5000,
+    "sufficient": 14500,
+    "generalize": 16000,
+    "dependence_emb": 642
+   },
+   "milestones_teacher_ref": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": null,
+    "generalize": 16000,
+    "dependence_emb": null
+   },
+   "jaccard_own_vs_teacher": 0.0,
+   "overlap": 0,
+   "overlap_p": 1.0
+  },
+  "kd": {
+   "run": "results/seeds/seed_104/kd",
+   "own_key_freqs": [
+    3,
+    5,
+    13,
+    26,
+    44,
+    50
+   ],
+   "own_neuron_counts": {
+    "3": 54,
+    "5": 51,
+    "13": 14,
+    "26": 41,
+    "44": 44,
+    "50": 52
+   },
+   "n_own_key": 6,
+   "frac_neurons_specialized_final": 0.74609375,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 9750,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 3500,
+    "dominate": 10000,
+    "dependence": 6225,
+    "sufficient": 3095,
+    "generalize": 9750,
+    "dependence_emb": 3250
+   },
+   "milestones_teacher_ref": {
+    "detect": 2750,
+    "dominate": null,
+    "dependence": 9250,
+    "sufficient": 9750,
+    "generalize": 9750,
+    "dependence_emb": 1500
+   },
+   "jaccard_own_vs_teacher": 0.42857142857142855,
+   "overlap": 3,
+   "overlap_p": 0.0027634838955593673
+  }
+ },
+ "A_103": {
+  "config": "A",
+  "seed": 103,
+  "teacher_run": "results/teacher",
+  "teacher_key_freqs": [
+   5,
+   8,
+   44,
+   50
+  ],
+  "teacher_neuron_counts": {
+   "5": 188,
+   "8": 138,
+   "44": 69,
+   "50": 117
+  },
+  "supervised": {
+   "run": "results/seeds/seed_103/supervised",
+   "own_key_freqs": [
+    18,
+    26,
+    48,
+    49
+   ],
+   "own_neuron_counts": {
+    "18": 67,
+    "26": 76,
+    "48": 59,
+    "49": 54
+   },
+   "n_own_key": 4,
+   "frac_neurons_specialized_final": 0.8203125,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 8250,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 6225,
+    "dominate": 8500,
+    "dependence": 5227,
+    "sufficient": 6750,
+    "generalize": 8250,
+    "dependence_emb": 1250
+   },
+   "milestones_teacher_ref": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": null,
+    "generalize": 8250,
+    "dependence_emb": null
+   },
+   "jaccard_own_vs_teacher": 0.0,
+   "overlap": 0,
+   "overlap_p": 1.0
+  },
+  "kd": {
+   "run": "results/seeds/seed_103/kd",
+   "own_key_freqs": [
+    5,
+    8,
+    39,
+    49,
+    55
+   ],
+   "own_neuron_counts": {
+    "5": 46,
+    "8": 49,
+    "39": 47,
+    "49": 41,
+    "55": 73
+   },
+   "n_own_key": 5,
+   "frac_neurons_specialized_final": 0.5859375,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 17500,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 6500,
+    "dominate": 18500,
+    "dependence": 12000,
+    "sufficient": 10250,
+    "generalize": 17500,
+    "dependence_emb": 1750
+   },
+   "milestones_teacher_ref": {
+    "detect": 7750,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": 15500,
+    "generalize": 17500,
+    "dependence_emb": 7414
+   },
+   "jaccard_own_vs_teacher": 0.2857142857142857,
+   "overlap": 2,
+   "overlap_p": 0.03611587573851725
+  }
+ },
+ "B_102": {
+  "config": "B",
+  "seed": 102,
+  "teacher_run": "results/config_B/teacher",
+  "teacher_key_freqs": [
+   11,
+   16,
+   26
+  ],
+  "teacher_neuron_counts": {
+   "11": 208,
+   "16": 152,
+   "26": 152
+  },
+  "supervised": {
+   "run": "results/config_B/seeds/seed_102/supervised",
+   "own_key_freqs": [
+    2,
+    3,
+    4,
+    7,
+    16,
+    17,
+    18,
+    19,
+    26,
+    27,
+    29,
+    30,
+    31,
+    32,
+    34,
+    37,
+    42,
+    43,
+    48,
+    49,
+    51,
+    53,
+    54,
+    55
+   ],
+   "own_neuron_counts": {
+    "2": 6,
+    "3": 1,
+    "4": 2,
+    "7": 21,
+    "16": 1,
+    "17": 29,
+    "18": 3,
+    "19": 39,
+    "26": 4,
+    "27": 17,
+    "29": 11,
+    "30": 1,
+    "31": 1,
+    "32": 1,
+    "34": 23,
+    "37": 65,
+    "42": 14,
+    "43": 7,
+    "48": 1,
+    "49": 3,
+    "51": 1,
+    "53": 1,
+    "54": 1,
+    "55": 3
+   },
+   "n_own_key": 24,
+   "frac_neurons_specialized_final": 0.0,
+   "final_val_acc": 0.04620203602192639,
+   "converged": false,
+   "generalize_step": null,
+   "status_own": "candidate",
+   "status_reasons": [
+    "model did not generalize (val acc < 0.95)",
+    "diffuse candidate set (24 > 12 frequencies)",
+    "few frequency-specialized neurons (0.00 < 0.25)",
+    "key-set removal does not lower val accuracy by >= 0.50"
+   ],
+   "milestones_own": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": 27250,
+    "generalize": null,
+    "dependence_emb": null
+   },
+   "milestones_teacher_ref": {
+    "detect": null,
+    "dominate": null,
+    "dependence": null,
+    "sufficient": null,
+    "generalize": null,
+    "dependence_emb": null
+   },
+   "jaccard_own_vs_teacher": 0.08,
+   "overlap": 2,
+   "overlap_p": 0.39163059163059166
+  },
+  "kd": {
+   "run": "results/config_B/seeds/seed_102/kd",
+   "own_key_freqs": [
+    5,
+    6,
+    9,
+    11,
+    15,
+    16,
+    17,
+    18,
+    19,
+    26,
+    27,
+    30,
+    31,
+    37,
+    38,
+    41,
+    42,
+    51
+   ],
+   "own_neuron_counts": {
+    "5": 5,
+    "6": 1,
+    "9": 1,
+    "11": 47,
+    "15": 11,
+    "16": 55,
+    "17": 2,
+    "18": 1,
+    "19": 11,
+    "26": 54,
+    "27": 2,
+    "30": 2,
+    "31": 9,
+    "37": 48,
+    "38": 1,
+    "41": 1,
+    "42": 4,
+    "51": 1
+   },
+   "n_own_key": 18,
+   "frac_neurons_specialized_final": 0.0,
+   "final_val_acc": 0.5019577133907596,
+   "converged": false,
+   "generalize_step": null,
+   "status_own": "candidate",
+   "status_reasons": [
+    "model did not generalize (val acc < 0.95)",
+    "diffuse candidate set (18 > 12 frequencies)",
+    "few frequency-specialized neurons (0.00 < 0.25)",
+    "key-set removal does not lower val accuracy by >= 0.50"
+   ],
+   "milestones_own": {
+    "detect": null,
+    "dominate": null,
+    "dependence": 13750,
+    "sufficient": 2500,
+    "generalize": null,
+    "dependence_emb": 29000
+   },
+   "milestones_teacher_ref": {
+    "detect": 21152,
+    "dominate": null,
+    "dependence": 29000,
+    "sufficient": 26000,
+    "generalize": null,
+    "dependence_emb": 16250
+   },
+   "jaccard_own_vs_teacher": 0.16666666666666666,
+   "overlap": 3,
+   "overlap_p": 0.029437229437229432
+  }
+ },
+ "C_105": {
+  "config": "C",
+  "seed": 105,
+  "teacher_run": "results/config_C/teacher",
+  "teacher_key_freqs": [
+   5,
+   10,
+   14,
+   53
+  ],
+  "teacher_neuron_counts": {
+   "5": 94,
+   "10": 106,
+   "14": 185,
+   "53": 127
+  },
+  "supervised": {
+   "run": "results/config_C/seeds/seed_105/supervised",
+   "own_key_freqs": [
+    10,
+    25,
+    42
+   ],
+   "own_neuron_counts": {
+    "10": 71,
+    "25": 125,
+    "42": 60
+   },
+   "n_own_key": 3,
+   "frac_neurons_specialized_final": 0.765625,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 7000,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 2250,
+    "dominate": 7000,
+    "dependence": 2182,
+    "sufficient": 4500,
+    "generalize": 7000,
+    "dependence_emb": 453
+   },
+   "milestones_teacher_ref": {
+    "detect": 3095,
+    "dominate": null,
+    "dependence": 5227,
+    "sufficient": null,
+    "generalize": 7000,
+    "dependence_emb": 1085
+   },
+   "jaccard_own_vs_teacher": 0.16666666666666666,
+   "overlap": 1,
+   "overlap_p": 0.2027417027417027
+  },
+  "kd": {
+   "run": "results/config_C/seeds/seed_105/kd",
+   "own_key_freqs": [
+    5,
+    10,
+    14,
+    53
+   ],
+   "own_neuron_counts": {
+    "5": 45,
+    "10": 56,
+    "14": 95,
+    "53": 60
+   },
+   "n_own_key": 4,
+   "frac_neurons_specialized_final": 0.8125,
+   "final_val_acc": 1.0,
+   "converged": true,
+   "generalize_step": 6500,
+   "status_own": "established",
+   "status_reasons": [],
+   "milestones_own": {
+    "detect": 1250,
+    "dominate": 6500,
+    "dependence": 3500,
+    "sufficient": 3250,
+    "generalize": 6500,
+    "dependence_emb": 911
+   },
+   "milestones_teacher_ref": {
+    "detect": 1250,
+    "dominate": 6500,
+    "dependence": 3500,
+    "sufficient": 3250,
+    "generalize": 6500,
+    "dependence_emb": 911
+   },
+   "jaccard_own_vs_teacher": 1.0,
+   "overlap": 4,
+   "overlap_p": 2.722644232078194e-06
+  }
+ }
+}

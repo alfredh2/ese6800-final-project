@@ -57,18 +57,26 @@ def train(cfg, resume_from=None):
     cost = {"loss": tc.loss}
     teacher_logits = None
     if tc.loss == "kd":
-        teacher, tcfg = load_teacher(tc.teacher_run_dir, device)
-        assert tcfg.data == cfg.data, "teacher and student must share the dataset split"
         sync = torch.cuda.synchronize if device.startswith("cuda") else (lambda: None)
-        sync(); t0 = time.perf_counter()
-        with torch.no_grad():
-            teacher_logits = teacher(xtr)  # cached once; teacher never runs again
-        sync()
-        cost.update(teacher_inference_s=time.perf_counter() - t0,
-                    teacher_inference_flops=forward_flops(teacher, n_tr),
-                    teacher_train_flops=json.load(open(os.path.join(tc.teacher_run_dir, "summary.json")))["final"]["train_flops"],
+        if tc.teacher_logits_path:
+            # Pre-computed (possibly Fourier-filtered) teacher targets for the training rows, in training-row order.
+            teacher_logits = torch.load(tc.teacher_logits_path, map_location=device)
+            assert teacher_logits.shape == (n_tr, cfg.data.p), (teacher_logits.shape, n_tr)
+            meta_path = tc.teacher_logits_path.replace(".pt", ".json")
+            meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+            cost.update(teacher_inference_s=meta.get("build_s"), teacher_inference_flops=meta.get("build_flops"),
+                        teacher_logits_path=tc.teacher_logits_path, target_variant=meta.get("variant"))
+        else:
+            teacher, tcfg = load_teacher(tc.teacher_run_dir, device)
+            assert tcfg.data == cfg.data, "teacher and student must share the dataset split"
+            sync(); t0 = time.perf_counter()
+            with torch.no_grad():
+                teacher_logits = teacher(xtr)  # cached once; teacher never runs again
+            sync()
+            cost.update(teacher_inference_s=time.perf_counter() - t0, teacher_inference_flops=forward_flops(teacher, n_tr))
+            del teacher
+        cost.update(teacher_train_flops=json.load(open(os.path.join(tc.teacher_run_dir, "summary.json")))["final"]["train_flops"],
                     kd_alpha=tc.kd_alpha, kd_temperature=tc.kd_temperature)
-        del teacher
     bs = tc.batch_size or n_tr
     ckpt_steps = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     logger = MetricsLogger(run_dir)

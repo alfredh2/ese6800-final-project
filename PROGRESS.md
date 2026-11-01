@@ -91,3 +91,42 @@ Phase 1 validation experiments complete; awaiting decision on whether Phase 1 is
 ## 2026-10-17 (final) — Phase 1 closed
 
 Per project decision, Phase 1 is complete with the 30 paired comparisons; no more baseline training for now. Final interpretation is in `PHASE1_SUMMARY.md` (KD converged 29/30 vs 23/30 supervised; earlier in 21/30 pairs; lower RMST in all 3 configs; 22.2% marginal student FLOP reduction under the 30k cap; advantage largest where supervised often failed; no claim about circuit formation since none were measured; limitations: 3 independent configs, right-censoring, untuned hyperparameters). Next: Phase 2 (Fourier/circuit measurements).
+
+---
+
+## 2026-11-01 — Phase 2 Steps 1–3: circuit-analysis pipeline built and validated on Teacher A
+
+Branch `feat/phase2-circuit-analysis`. Read the official Nanda et al. code (helpers.py, transformers.py, Grokking_Analysis.ipynb code cells); definitions and our deviations are in `docs/phase2/reference_methodology.md`. Notable reference facts: the official code never uses an embedding-only FT as a progress measure; key frequencies come from neuron activations; restricted/excluded loss are logit-space projections; there is no weight-space ablation in the reference (ours is an extension).
+
+Implemented: `src/analysis/{fourier,circuits,loading,circuit_plots}.py`, `scripts/{analyze_checkpoints,frequency_ablation,validate_teacher_circuits}.py`, 16 new tests (33 total, all pass).
+
+Teacher A results (`docs/phase2/teacher_validation.md`): key frequencies {5, 8, 44, 50}; removing them takes val acc from 1.00 to 0.02–0.03 while equal-size random non-key sets leave it at 1.00; embedding with only key frequencies still gets 1.00. Developmental ordering consistent with the paper's phases: detect 2,250 → dependence 4,750 → sufficient 6,225 → generalize 7,414 → dominate 8,000. Caveats: one teacher, energy-matched controls imperfect, a secondary embedding peak at k=25 not selected by neurons (ablation shows no clear causal role).
+
+Not started: Step 4 (representative student pairs), Step 5, Step 6. No Phase 3 work.
+
+---
+
+## 2026-11-01 (later) — Phase 2 Step 4: five representative pairs
+
+Analysed A/100, A/104, A/103, B/102 and C/105 (C pair chosen by the pre-fixed median-difference rule, `docs/phase2/pair_selection_C.json`). Each student's candidate key frequencies come from its own final checkpoint and are tracked back; teacher-referenced analysis is reported separately. Code: `scripts/{select_pair,analyze_pair,summarize_pairs}.py`, `src/analysis/pairs.py`, `tests/test_pairs.py` (39 tests pass). Write-up: `docs/phase2/step4_representative_pairs.md`.
+
+Observations: (1) every KD student's key set overlaps its teacher's more than chance (C/105 KD is identical to the teacher's set) and KD students depend on the teacher's frequencies, while supervised A/104 and A/103 students use disjoint sets; (2) final KD embeddings are more spread (effective frequencies 5.7–9.9 vs 3.4–5.0) with ~2× weight norm; (3) detect times do not differ consistently between KD and supervised, whereas the time the key components dominate logit energy tracks the generalization-time difference in all three both-converged pairs; (4) non-converged students (A/100 sup, B/102 both) have diffuse candidate sets and are labelled candidates only. Threshold gates added after inspecting A/100 are disclosed in the write-up.
+
+Not done: remaining seeds (Step 6), Phase 3.
+
+---
+
+## 2026-11-01 (final Phase 2 stage) — aggregate analysis over all 30 pairs
+
+Frozen protocol (pilot-informed thresholds, hash `1f88e514aece`) committed before analysing the other 25 pairs: `docs/phase2/analysis_protocol.md`, `src/analysis/protocol.py`, `tests/test_protocol.py`. Batch pipeline reproduced the five-pair pilot exactly. Ran `scripts/run_all_pair_analyses.sh` (60 students, own and teacher-referenced key sets, ablations with controls), then `scripts/aggregate_phase2.py`. One bug fixed on the way: random/energy-matched control sets crashed for diffuse candidate sets with more than 28 frequencies (2 supervised students); controls are now capped at the number of available non-key frequencies and flagged. Tests: 52 pass (aggregation, missing milestones, censoring, protocol pinning).
+
+Report: `docs/phase2/phase2_report.md`; tables/figures `docs/phase2/aggregate/`. Headlines: (1) KD students inherit the teacher's key frequencies in all 30 pairs (recall +0.64, hier CI [0.49, 0.76]; cross-teacher null +0.66) and depend on them in the embedding; (2) key-frequency logit-energy dominance (≥90%) coincides with generalization (Spearman 0.99, median lag −250 steps) far more tightly than first detection (0.69) or logit-space dependence (0.78), but it does not lead generalization; (3) KD detect/dominate/generalize timing differences are small with intervals spanning zero except under lower-bound censoring imputation (generalize +4,175 [400, 7,808]); (4) exploratory: KD students generalize while embeddings are still diffuse and heavy (effective frequencies 29.5 vs 17, ‖W_E‖² 4× larger); (5) non-generalized students have diffuse sets and little dependence; about half are flat, half mid-transition. Recommendation (not implemented): Phase 3A in cheap form — windowed logit-space alignment of the teacher's key-frequency components, with excluded-teacher-logit, random-frequency and supervised controls.
+
+
+---
+
+## 2026-11-01 (Phase 3A pilot) — causal test of teacher key-frequency content
+
+Branch `feat/phase3a-frequency-causal-test`. Built Fourier-filtered frozen teacher targets from the Phase 2 grid projection (`src/analysis/targets.py`), validated them on the real teachers (reconstruction 1e-14, gradients incl. T² exact, 64 tests), pre-registered a pilot protocol (`docs/phase3a/pilot_protocol.md`, two dated amendments) and trained 55 KD students on the five pilot pairs (7 pre-planned variants + 2 post-hoc controls per pair; supervised and standard KD reused).
+
+Findings (`docs/phase3a/pilot_report.md`): standard T=2 KD targets are almost one-hot and its benefit is within a numerical noise floor of up to 2,400 steps (pre-stated retained-fraction rule not usable); full teacher logits rescaled to soft calibration converge in 300–600 steps in all 5 pairs (30–60× faster); key components + constant term at the same softness do the same (5/5), while label-only soft targets mostly do not and key-removed soft targets plateau at 0.81–0.94 (reach 90% early, never 95%); teacher-frequency recall tracks the fast variants but also appears in key-removed students. Key components carry the label signal here, so necessity of "frequency content" cannot be separated from label structure. Recommendation: expand the causal test (30 pairs, temperature/scale sweep, noise estimate) before any development-aware alignment.
