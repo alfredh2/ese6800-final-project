@@ -33,3 +33,18 @@ def first_sustained_step(steps, accs, target, sustain):
         if run >= sustain:
             return steps[i - sustain + 1]
     return None
+
+
+def first_sustained_by_window(steps, accs, target, window=400):
+    """First eval step that starts an uninterrupted run of evals with acc >= target spanning at least `window` steps.
+    Equals first_sustained_step(sustain=5) for 100-step eval spacing, and is consistent when eval spacing varies
+    (dense early evaluation). None if never reached."""
+    start = None
+    for s, a in zip(steps, accs):
+        if a >= target:
+            start = s if start is None else start
+            if s - start >= window:
+                return start
+        else:
+            start = None
+    return None

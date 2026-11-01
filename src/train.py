@@ -7,7 +7,7 @@ import torch
 from .checkpointing import env_info, load_checkpoint, log_spaced_steps, save_checkpoint
 from .data import build_dataset, save_split
 from .evaluate import evaluate
-from .metrics import MetricsLogger, first_sustained_step
+from .metrics import MetricsLogger, first_sustained_by_window, first_sustained_step
 from .losses import ce_loss, kd_loss
 from .model import build_model, forward_flops
 
@@ -103,6 +103,7 @@ def train(cfg, resume_from=None):
         if 0 in ckpt_steps:
             save_checkpoint(run_dir, 0, model, opt, cfg, with_optimizer=True)
 
+    ok_since = None
     for step in range(start + 1, tc.steps + 1):
         sync(); t0 = time.perf_counter()
         if bs == n_tr:
@@ -112,7 +113,8 @@ def train(cfg, resume_from=None):
             xb, yb = xtr[idx], ytr[idx]
         if tc.loss == "kd":
             tl = teacher_logits if bs == n_tr else teacher_logits[idx]
-            loss, ce_c, kd_c = kd_loss(model(xb), tl, yb, tc.kd_alpha, tc.kd_temperature)
+            loss, ce_c, kd_c = kd_loss(model(xb), tl, yb, tc.kd_alpha, tc.kd_temperature,
+                                       teacher_temperature=tc.kd_teacher_temperature or None, kd_weight=tc.kd_weight)
         else:
             loss = ce_c = ce_loss(model(xb), yb); kd_c = None
         opt.zero_grad(set_to_none=True)
@@ -120,17 +122,27 @@ def train(cfg, resume_from=None):
         opt.step()
         sync(); train_time += time.perf_counter() - t0
 
-        if step % tc.eval_every == 0 or step in ckpt_steps or step == tc.steps:
+        dense = tc.eval_dense_until and step <= tc.eval_dense_until and step % tc.eval_dense_every == 0
+        evaluated = step % tc.eval_every == 0 or dense or step in ckpt_steps or step == tc.steps
+        if evaluated:
             log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item())
-        if step in ckpt_steps:
+        stop = False
+        if evaluated and tc.early_stop_after:
+            ok_since = (ok_since if ok_since is not None else step) if logger.rows[-1]["val_acc"] >= tc.target_val_acc else None
+            stop = ok_since is not None and step - ok_since >= 400 + tc.early_stop_after
+        if step in ckpt_steps or stop:
             save_checkpoint(run_dir, step, model, opt, cfg, {"val_acc": logger.rows[-1]["val_acc"]},
-                            with_optimizer=(step == tc.steps))
+                            with_optimizer=(step == tc.steps or stop))
+        if stop:
+            break
 
     logger.write_csv()
     steps = [r["step"] for r in logger.rows]
     conv = first_sustained_step(steps, [r["val_acc"] for r in logger.rows], tc.target_val_acc, tc.sustain_evals)
     summary = {"final": logger.rows[-1], "target_val_acc": tc.target_val_acc,
-               "first_sustained_step": conv, "cost": cost,
+               "first_sustained_step": conv, "cost": cost, "horizon_steps": logger.rows[-1]["step"], "budget_steps": tc.steps,
+               "stopped_early": logger.rows[-1]["step"] < tc.steps,
+               "first_sustained_step_by_window": first_sustained_by_window(steps, [r["val_acc"] for r in logger.rows], tc.target_val_acc),
                "student_train_time_s": logger.rows[-1]["elapsed_s"],
                "student_train_flops": logger.rows[-1]["train_flops"],
                "reached_target": conv is not None}
