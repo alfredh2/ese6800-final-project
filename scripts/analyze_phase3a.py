@@ -19,6 +19,9 @@ PAIRS = [("A", 100), ("A", 104), ("A", 103), ("B", 102), ("C", 105)]
 ROOT = {"A": "results/seeds", "B": "results/config_B/seeds", "C": "results/config_C/seeds"}
 TEACHER = {"A": "results/teacher", "B": "results/config_B/teacher", "C": "results/config_C/teacher"}
 CONDS = ["supervised", "kd_existing", "full_grid", "key_only", "key_removed", "rand_removed", "rand_only", "scaled_to_key_removed", "onehot_matched_full"]
+POSTHOC = ["onehot_matched_key_removed", "key_only_matched_key_removed"]   # post-hoc controls (protocol amendment 2)
+if all(os.path.exists(f"results/phase3a/runs/{c}_{s}/{v}/summary.json") for c, s in PAIRS for v in POSTHOC):
+    CONDS = CONDS + POSTHOC
 NEW = CONDS[2:]
 CAP = 30000
 T_TRAIN_FLOPS = json.load(open("results/teacher/summary.json"))["final"]["train_flops"]
@@ -135,7 +138,7 @@ json.dump({"aggregate": {k: {kk: (vv.tolist() if isinstance(vv, np.ndarray) else
            "per_run": {f"{c}_{s}_{k}": {kk: vv for kk, vv in r.items() if kk != "rows"} for (c, s, k), r in R.items()}}, open(f"{OUT}/pilot_results.json", "w"), indent=1, default=float)
 
 # plots
-colors = dict(zip(CONDS, ["tab:blue", "tab:red", "tab:pink", "tab:green", "black", "tab:gray", "tab:olive", "tab:orange", "tab:purple"]))
+colors = dict(zip(CONDS, ["tab:blue", "tab:red", "tab:pink", "tab:green", "black", "tab:gray", "tab:olive", "tab:orange", "tab:purple", "tab:brown", "tab:cyan"]))
 fig, ax = plt.subplots(2, len(pairs_avail), figsize=(4.2 * len(pairs_avail), 8), squeeze=False)
 for j, (c, s) in enumerate(pairs_avail):
     for k in CONDS:
