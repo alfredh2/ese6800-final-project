@@ -165,12 +165,12 @@ def make_controls(energy, key_freqs, n_random, seed):
 
 
 # ------------------------------------------------------------------ per-checkpoint progress measures
-def progress_metrics(model, data, grid, key_freqs, spec_threshold=0.85):
+def progress_metrics(model, data, grid, key_freqs, spec_threshold=0.85, precomputed=None):
     """Developmental measures at one checkpoint for a fixed key-frequency set. Also returns the checkpoint's own
     neuron-selected frequency set (for tracking how the set itself emerges) and the embedding spectrum."""
     from .fourier import embedding_spectrum
     p = grid.p
-    L, acts = grid_forward(model, data["tokens"], want_acts=True)
+    L, acts = precomputed if precomputed is not None else grid_forward(model, data["tokens"], want_acts=True)
     y, tr, va = data["labels"], data["train"], data["val"]
     out = {}
     for name, lg in (("full", L), ("restricted", restricted_logits(L, grid, key_freqs)),
@@ -253,16 +253,24 @@ def ablation_report(model, data, grid, key_freqs, extra_sets=None, n_random=100,
 
 
 # ------------------------------------------------------------------ developmental milestones
-def milestones(rows, sustain=5):
+def milestones(rows, sustain=5, n_key=None):
     """Reproducible circuit-development landmarks from progress_metrics rows (ordered by step).
     All are 'first step at which the measure crosses its threshold (sustained for `sustain` consecutive
     checkpoints)'; None if never. Thresholds are fixed a priori and are not tuned on any run.
-      detect      : key (a+b) components carry >= 25% of logit energy
-      dominate    : key components carry >= 90% of logit energy
-      dependence  : excluded train accuracy <= 50% of full train accuracy (removing the circuit now hurts)
-      sufficient  : restricted val accuracy >= 0.95
-      generalize  : full val accuracy >= 0.95
+      detect         : key (a+b) components carry >= 25% of logit energy AND >= 3x the share expected for a random
+                       set of the same size (n_key/(p//2 = 56)); the second clause stops large candidate sets from
+                       'detecting' trivially
+      dominate       : key components carry >= 90% of logit energy
+      dependence     : (full train acc >= 0.9 and) excluded (logit-space) train accuracy <= 50% of full train accuracy
+      dependence_emb : (full train acc >= 0.9 and) train accuracy after removing the key frequencies from W_E
+                       <= 50% of full train accuracy while equal-size random non-key removals keep >= 75% of it
+                       (embedding-space intervention; only if rows carry the embabl_* columns)
+      sufficient     : restricted val accuracy >= 0.95 (and, when the control column exists, restricted accuracy
+                       of equal-size random non-key sets <= 0.5)
+      generalize     : full val accuracy >= 0.95
     """
+    n = n_key if n_key is not None else (len(rows[0].get("key_freqs", [])) or None)
+
     def first(cond):
         run = 0
         for i, r in enumerate(rows):
@@ -270,8 +278,56 @@ def milestones(rows, sustain=5):
             if run >= sustain:
                 return rows[i - sustain + 1]["step"]
         return None
-    return {"detect": first(lambda r: r["key_logit_energy_frac"] >= 0.25),
-            "dominate": first(lambda r: r["key_logit_energy_frac"] >= 0.90),
-            "dependence": first(lambda r: r["excluded_train_acc"] <= 0.5 * r["full_train_acc"]),
-            "sufficient": first(lambda r: r["restricted_val_acc"] >= 0.95),
-            "generalize": first(lambda r: r["full_val_acc"] >= 0.95)}
+    chance = (n / 56.0) if n else 0.0
+    fit = lambda r: r["full_train_acc"] >= 0.9  # dependence only meaningful once the model fits the training set
+    ctrl = "restricted_rand_val_acc" in rows[0]
+    out = {"detect": first(lambda r: r["key_logit_energy_frac"] >= max(0.25, 3 * chance)),
+           "dominate": first(lambda r: r["key_logit_energy_frac"] >= 0.90),
+           "dependence": first(lambda r: fit(r) and r["excluded_train_acc"] <= 0.5 * r["full_train_acc"]),
+           "sufficient": first(lambda r: r["restricted_val_acc"] >= 0.95 and (not ctrl or r["restricted_rand_val_acc"] <= 0.5)),
+           "generalize": first(lambda r: r["full_val_acc"] >= 0.95)}
+    if "embabl_key_train_acc" in rows[0]:
+        out["dependence_emb"] = first(lambda r: fit(r) and r["embabl_key_train_acc"] <= 0.5 * r["full_train_acc"]
+                                      and r["embabl_rand_train_acc"] >= 0.75 * r["full_train_acc"])
+    return out
+
+
+# ------------------------------------------------------------------ per-checkpoint causal effects and labelling
+def causal_metrics(model, data, grid, key_freqs, rand_sets):
+    """Embedding-space ablation at one checkpoint: key set removed from W_E, and the mean over equal-size random
+    non-key control sets (rand_sets). Train and validation rows only."""
+    def ev(freqs):
+        L = grid_forward(ablate_embedding(model, freqs, grid), data["tokens"])
+        return subset_metrics(L, data["labels"], data["train"]), subset_metrics(L, data["labels"], data["val"])
+    t, v = ev(key_freqs)
+    out = {"embabl_key_train_acc": t["acc"], "embabl_key_val_acc": v["acc"], "embabl_key_val_loss": v["loss"]}
+    rs = [ev(s) for s in rand_sets]
+    out["embabl_rand_train_acc"] = float(np.mean([a["acc"] for a, _ in rs]))
+    out["embabl_rand_val_acc"] = float(np.mean([b["acc"] for _, b in rs]))
+    out["embabl_rand_val_loss"] = float(np.mean([b["loss"] for _, b in rs]))
+    # sufficiency control: restricted-logit val accuracy for the equal-size random non-key sets
+    L = grid_forward(model, data["tokens"])
+    out["restricted_rand_val_acc"] = float(np.mean([subset_metrics(restricted_logits(L, grid, s), data["labels"], data["val"])["acc"] for s in rand_sets]))
+    return out
+
+
+def circuit_status(final_val_acc, n_key, spec_frac, report, max_key=12, min_spec=0.25, drop=0.5, rand_drop=0.1):
+    """Conservative label for a model's own key-frequency set, fixed a priori.
+    'candidate' is the default and the only possible label for a model that has not generalized
+    (final val acc < 0.95). 'established' additionally requires a compact set (<= max_key frequencies), a
+    non-trivial share of frequency-specialized neurons, and causal specificity in the embedding space: removing
+    the key set lowers val accuracy by >= `drop` (absolute) while equal-size random non-key sets lower it by
+    <= `rand_drop` on average. Still not proof of the full Fourier algorithm. report = ablation_report() output."""
+    reasons = []
+    if final_val_acc < 0.95:
+        reasons.append("model did not generalize (val acc < 0.95)")
+    if n_key > max_key:
+        reasons.append(f"diffuse candidate set ({n_key} > {max_key} frequencies)")
+    if spec_frac < min_spec:
+        reasons.append(f"few frequency-specialized neurons ({spec_frac:.2f} < {min_spec})")
+    base, ablation = report["baseline"]["val_acc"], report["embed"]
+    if base - ablation["key_all"]["val_acc"] < drop:
+        reasons.append("key-set removal does not lower val accuracy by >= %.2f" % drop)
+    if base - ablation["random_nonkey"]["val_acc"]["mean"] > rand_drop:
+        reasons.append("random non-key controls also hurt")
+    return ("established" if not reasons else "candidate"), reasons

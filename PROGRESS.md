@@ -103,3 +103,13 @@ Implemented: `src/analysis/{fourier,circuits,loading,circuit_plots}.py`, `script
 Teacher A results (`docs/phase2/teacher_validation.md`): key frequencies {5, 8, 44, 50}; removing them takes val acc from 1.00 to 0.02–0.03 while equal-size random non-key sets leave it at 1.00; embedding with only key frequencies still gets 1.00. Developmental ordering consistent with the paper's phases: detect 2,250 → dependence 4,750 → sufficient 6,225 → generalize 7,414 → dominate 8,000. Caveats: one teacher, energy-matched controls imperfect, a secondary embedding peak at k=25 not selected by neurons (ablation shows no clear causal role).
 
 Not started: Step 4 (representative student pairs), Step 5, Step 6. No Phase 3 work.
+
+---
+
+## 2026-11-01 (later) — Phase 2 Step 4: five representative pairs
+
+Analysed A/100, A/104, A/103, B/102 and C/105 (C pair chosen by the pre-fixed median-difference rule, `docs/phase2/pair_selection_C.json`). Each student's candidate key frequencies come from its own final checkpoint and are tracked back; teacher-referenced analysis is reported separately. Code: `scripts/{select_pair,analyze_pair,summarize_pairs}.py`, `src/analysis/pairs.py`, `tests/test_pairs.py` (39 tests pass). Write-up: `docs/phase2/step4_representative_pairs.md`.
+
+Observations: (1) every KD student's key set overlaps its teacher's more than chance (C/105 KD is identical to the teacher's set) and KD students depend on the teacher's frequencies, while supervised A/104 and A/103 students use disjoint sets; (2) final KD embeddings are more spread (effective frequencies 5.7–9.9 vs 3.4–5.0) with ~2× weight norm; (3) detect times do not differ consistently between KD and supervised, whereas the time the key components dominate logit energy tracks the generalization-time difference in all three both-converged pairs; (4) non-converged students (A/100 sup, B/102 both) have diffuse candidate sets and are labelled candidates only. Threshold gates added after inspecting A/100 are disclosed in the write-up.
+
+Not done: remaining seeds (Step 6), Phase 3.

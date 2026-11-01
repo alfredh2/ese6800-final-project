@@ -1,0 +1,97 @@
+{
+ "config": "A",
+ "seed": 103,
+ "teacher_run": "results/teacher",
+ "teacher_key_freqs": [
+  5,
+  8,
+  44,
+  50
+ ],
+ "teacher_neuron_counts": {
+  "5": 188,
+  "8": 138,
+  "44": 69,
+  "50": 117
+ },
+ "supervised": {
+  "run": "results/seeds/seed_103/supervised",
+  "own_key_freqs": [
+   18,
+   26,
+   48,
+   49
+  ],
+  "own_neuron_counts": {
+   "18": 67,
+   "26": 76,
+   "48": 59,
+   "49": 54
+  },
+  "n_own_key": 4,
+  "frac_neurons_specialized_final": 0.8203125,
+  "final_val_acc": 1.0,
+  "converged": true,
+  "generalize_step": 8250,
+  "status_own": "established",
+  "status_reasons": [],
+  "milestones_own": {
+   "detect": 6225,
+   "dominate": 8500,
+   "dependence": 5227,
+   "sufficient": 6750,
+   "generalize": 8250,
+   "dependence_emb": 1250
+  },
+  "milestones_teacher_ref": {
+   "detect": null,
+   "dominate": null,
+   "dependence": null,
+   "sufficient": null,
+   "generalize": 8250,
+   "dependence_emb": null
+  },
+  "jaccard_own_vs_teacher": 0.0
+ },
+ "kd": {
+  "run": "results/seeds/seed_103/kd",
+  "own_key_freqs": [
+   5,
+   8,
+   39,
+   49,
+   55
+  ],
+  "own_neuron_counts": {
+   "5": 46,
+   "8": 49,
+   "39": 47,
+   "49": 41,
+   "55": 73
+  },
+  "n_own_key": 5,
+  "frac_neurons_specialized_final": 0.5859375,
+  "final_val_acc": 1.0,
+  "converged": true,
+  "generalize_step": 17500,
+  "status_own": "established",
+  "status_reasons": [],
+  "milestones_own": {
+   "detect": 6500,
+   "dominate": 18500,
+   "dependence": 12000,
+   "sufficient": 10250,
+   "generalize": 17500,
+   "dependence_emb": 1750
+  },
+  "milestones_teacher_ref": {
+   "detect": 7750,
+   "dominate": null,
+   "dependence": null,
+   "sufficient": 15500,
+   "generalize": 17500,
+   "dependence_emb": 7414
+  },
+  "jaccard_own_vs_teacher": 0.2857142857142857
+ }
+}
