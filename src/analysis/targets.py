@@ -96,3 +96,17 @@ def filter_flops(p, n_freqs, n_grid=None):
     """Analytic FLOPs of one projection (U L then U^T C) for n_freqs frequencies: 2 * (2 n_freqs) * p^2 * p MACs each way."""
     n = n_grid or p * p
     return 2 * (2 * 2 * n_freqs * n * p)
+
+
+def soft_matched_variants(L, grid, key_freqs, labels, idx_train, T=2.0):
+    """POST-HOC extra controls (added after seeing the pilot): label-only and key-only targets rescaled so their mean
+    target entropy (T, training rows) equals that of the key-removed targets. Returns ({name: logits}, {name: scale})."""
+    B, K, R = decompose(L, grid, key_freqs)
+    ref = entropy(L - K, T, idx_train)
+    onehot = F.one_hot(labels, L.shape[1]).double()
+    out, scales = {}, {}
+    for name, base in (("onehot_matched_key_removed", onehot), ("key_only_matched_key_removed", B + K)):
+        c = match_scale(base, ref, T, idx_train)
+        scales[name] = c
+        out[name] = c * base
+    return out, scales
