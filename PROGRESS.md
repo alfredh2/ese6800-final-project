@@ -91,3 +91,15 @@ Phase 1 validation experiments complete; awaiting decision on whether Phase 1 is
 ## 2026-10-17 (final) — Phase 1 closed
 
 Per project decision, Phase 1 is complete with the 30 paired comparisons; no more baseline training for now. Final interpretation is in `PHASE1_SUMMARY.md` (KD converged 29/30 vs 23/30 supervised; earlier in 21/30 pairs; lower RMST in all 3 configs; 22.2% marginal student FLOP reduction under the 30k cap; advantage largest where supervised often failed; no claim about circuit formation since none were measured; limitations: 3 independent configs, right-censoring, untuned hyperparameters). Next: Phase 2 (Fourier/circuit measurements).
+
+---
+
+## 2026-11-01 — Phase 2 Steps 1–3: circuit-analysis pipeline built and validated on Teacher A
+
+Branch `feat/phase2-circuit-analysis`. Read the official Nanda et al. code (helpers.py, transformers.py, Grokking_Analysis.ipynb code cells); definitions and our deviations are in `docs/phase2/reference_methodology.md`. Notable reference facts: the official code never uses an embedding-only FT as a progress measure; key frequencies come from neuron activations; restricted/excluded loss are logit-space projections; there is no weight-space ablation in the reference (ours is an extension).
+
+Implemented: `src/analysis/{fourier,circuits,loading,circuit_plots}.py`, `scripts/{analyze_checkpoints,frequency_ablation,validate_teacher_circuits}.py`, 16 new tests (33 total, all pass).
+
+Teacher A results (`docs/phase2/teacher_validation.md`): key frequencies {5, 8, 44, 50}; removing them takes val acc from 1.00 to 0.02–0.03 while equal-size random non-key sets leave it at 1.00; embedding with only key frequencies still gets 1.00. Developmental ordering consistent with the paper's phases: detect 2,250 → dependence 4,750 → sufficient 6,225 → generalize 7,414 → dominate 8,000. Caveats: one teacher, energy-matched controls imperfect, a secondary embedding peak at k=25 not selected by neurons (ablation shows no clear causal role).
+
+Not started: Step 4 (representative student pairs), Step 5, Step 6. No Phase 3 work.
