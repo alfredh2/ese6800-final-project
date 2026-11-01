@@ -42,6 +42,7 @@ class TrainConfig:
     kd_alpha: float = 0.5
     kd_temperature: float = 2.0
     teacher_run_dir: str = "results/teacher"  # used when loss == "kd"
+    teacher_logits_path: str = ""  # if set (loss == "kd"): frozen target logits for the training rows, loaded instead of running the teacher
 
 
 @dataclass
