@@ -42,6 +42,11 @@ class TrainConfig:
     kd_alpha: float = 0.5
     kd_temperature: float = 2.0
     teacher_run_dir: str = "results/teacher"  # used when loss == "kd"
+    kd_teacher_temperature: float = 0.0  # 0 -> same as kd_temperature (conventional KD); >0 softens only the teacher side
+    kd_weight: float = 1.0  # multiplier on the KD term (gradient-scale control); 1 -> conventional alpha * T^2
+    eval_dense_until: int = 0  # evaluate every eval_dense_every steps up to this step (dense early resolution)
+    eval_dense_every: int = 25
+    early_stop_after: int = 0  # >0: stop this many steps after the 95% target has been held for 400 steps (horizon recorded)
     teacher_logits_path: str = ""  # if set (loss == "kd"): frozen target logits for the training rows, loaded instead of running the teacher
 
 

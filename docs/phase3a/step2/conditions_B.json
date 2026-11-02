@@ -1,0 +1,212 @@
+{
+ "std_T1": {
+  "family": "std",
+  "kd_temperature": 1.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 1.0,
+  "entropy": 1.6549251643494162e-06,
+  "p_correct": 0.999999910689955,
+  "p_max": 0.999999910689955,
+  "logit_grad_norm_init": 0.49778264932041316
+ },
+ "std_T4": {
+  "family": "std",
+  "kd_temperature": 4.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 4.0,
+  "entropy": 0.4187772178691409,
+  "p_correct": 0.929156314297636,
+  "p_max": 0.929156314297636,
+  "logit_grad_norm_init": 1.8494041542193362
+ },
+ "std_T8": {
+  "family": "std",
+  "kd_temperature": 8.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 8.0,
+  "entropy": 2.0529309437920533,
+  "p_correct": 0.5062477487698273,
+  "p_max": 0.5062477487698273,
+  "logit_grad_norm_init": 2.06608362837917
+ },
+ "std_T16": {
+  "family": "std",
+  "kd_temperature": 16.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 16.0,
+  "entropy": 3.3621870699359246,
+  "p_correct": 0.1733651387183867,
+  "p_max": 0.1733651387183867,
+  "logit_grad_norm_init": 1.7967135152672167
+ },
+ "std_T32": {
+  "family": "std",
+  "kd_temperature": 32.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 32.0,
+  "entropy": 4.208774078969377,
+  "p_correct": 0.0600146889066416,
+  "p_max": 0.0600146889066416,
+  "logit_grad_norm_init": 1.7454083639324303
+ },
+ "std_T64": {
+  "family": "std",
+  "kd_temperature": 64.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 64.0,
+  "entropy": 4.576700193485825,
+  "p_correct": 0.02652968485761602,
+  "p_max": 0.02652968485761602,
+  "logit_grad_norm_init": 1.7150227862246674
+ },
+ "std_T2": {
+  "family": "std",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 2.0,
+  "entropy": 0.007039942400063889,
+  "p_correct": 0.9993093102505263,
+  "p_max": 0.9993093102505263,
+  "logit_grad_norm_init": 0.9948716643892375
+ },
+ "tonly_T4": {
+  "family": "tonly",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 4.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 4.0,
+  "entropy": 0.4187772178691409,
+  "p_correct": 0.929156314297636,
+  "p_max": 0.929156314297636,
+  "logit_grad_norm_init": 0.9247020771096681
+ },
+ "tonly_T8": {
+  "family": "tonly",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 8.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 8.0,
+  "entropy": 2.0529309437920533,
+  "p_correct": 0.5062477487698273,
+  "p_max": 0.5062477487698273,
+  "logit_grad_norm_init": 0.5165209070947925
+ },
+ "tonly_T16": {
+  "family": "tonly",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 16.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 16.0,
+  "entropy": 3.3621870699359246,
+  "p_correct": 0.1733651387183867,
+  "p_max": 0.1733651387183867,
+  "logit_grad_norm_init": 0.22458918940840208
+ },
+ "tonly_T32": {
+  "family": "tonly",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 32.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 32.0,
+  "entropy": 4.208774078969377,
+  "p_correct": 0.0600146889066416,
+  "p_max": 0.0600146889066416,
+  "logit_grad_norm_init": 0.10908802274577689
+ },
+ "tonly_T64": {
+  "family": "tonly",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 64.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 64.0,
+  "entropy": 4.576700193485825,
+  "p_correct": 0.02652968485761602,
+  "p_max": 0.02652968485761602,
+  "logit_grad_norm_init": 0.05359446206952086
+ },
+ "pilot_equiv": {
+  "family": "pilot_equiv",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 23.232204048723375,
+  "kd_weight": 1.0,
+  "T_t_effective": 23.232204048723375,
+  "entropy": 3.880299602725032,
+  "p_correct": 0.0961391112884263,
+  "p_max": 0.0961391112884263,
+  "logit_grad_norm_init": 0.1517532939163016
+ },
+ "gc_std2_matchsoft": {
+  "family": "gc",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 0.22574689525033345,
+  "T_t_effective": 2.0,
+  "entropy": 0.007039942400063889,
+  "p_correct": 0.9993093102505263,
+  "p_max": 0.9993093102505263,
+  "logit_grad_norm_init": 0.22458918940840208
+ },
+ "gc_tonly16_matchstd": {
+  "family": "gc",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 16.0,
+  "kd_weight": 4.429739770689151,
+  "T_t_effective": 16.0,
+  "entropy": 3.3621870699359246,
+  "p_correct": 0.1733651387183867,
+  "p_max": 0.1733651387183867,
+  "logit_grad_norm_init": 0.9948716643892372
+ },
+ "gc_std2_x10": {
+  "family": "gc",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 0.0,
+  "kd_weight": 10.0,
+  "T_t_effective": 2.0,
+  "entropy": 0.007039942400063889,
+  "p_correct": 0.9993093102505263,
+  "p_max": 0.9993093102505263,
+  "logit_grad_norm_init": 9.948716643892375
+ },
+ "gc_tonly16_x0p1": {
+  "family": "gc",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 16.0,
+  "kd_weight": 0.1,
+  "T_t_effective": 16.0,
+  "entropy": 3.3621870699359246,
+  "p_correct": 0.1733651387183867,
+  "p_max": 0.1733651387183867,
+  "logit_grad_norm_init": 0.02245891894084021
+ },
+ "gc_tonly16_x10": {
+  "family": "gc",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 16.0,
+  "kd_weight": 10.0,
+  "T_t_effective": 16.0,
+  "entropy": 3.3621870699359246,
+  "p_correct": 0.1733651387183867,
+  "p_max": 0.1733651387183867,
+  "logit_grad_norm_init": 2.2458918940840205
+ },
+ "ls_matched_tonly16": {
+  "family": "ls",
+  "kd_temperature": 2.0,
+  "kd_teacher_temperature": 1.0,
+  "kd_weight": 1.0,
+  "T_t_effective": 1.0,
+  "ls_eps": 0.5726650206305526,
+  "entropy": 3.3621870699359255,
+  "p_correct": 0.4324028114104256,
+  "p_max": 0.4324028114104256,
+  "logit_grad_norm_init": 0.42543991469092274
+ }
+}
