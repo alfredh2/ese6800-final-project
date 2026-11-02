@@ -1,7 +1,30 @@
 # Progress Report
 
-Running log for *Interpretability-Accelerated Knowledge Distillation* (modular addition, p=113).
-Newest entries at the bottom. Branch: `feat/pipeline-foundation`.
+Running log for *Interpretability-Accelerated Knowledge Distillation* (modular addition, p=113). Dated entries below are history, newest at the
+bottom; this block is the current state. Work is on `feat/phase3a-frequency-causal-test` (earlier entries name the branch they were done on).
+
+## Current status
+- **Scope (narrowed after proposal feedback):** synthetic modular addition p=113 only; existing one-layer teacher (128/512) and student (64/256)
+  transformers on one RTX 5090; one interpretability-guided intervention to be chosen, then evaluated. Linguistic tasks, multiple intervention
+  families and progressive distillation are out of the core project (future work only).
+- **Phase 1** complete (30 paired supervised/KD runs, 3 teachers). **Phase 2** complete (Fourier circuit tracking, all 30 pairs). **Phase 3A**:
+  exploratory frequency-filtering and temperature experiments done on five outcome-selected pairs; no confirmatory 30-pair experiment yet.
+- **Next:** decide one intervention. **Final:** evaluate it against supervised, conventional KD and temperature-tuned KD (including teacher-only
+  softening) with paired multi-seed comparisons and full compute accounting.
+- **Robust:** Phase 1 reliability/compute result; Phase 2 teacher-frequency alignment in KD students (30 pairs). **Exploratory:** everything in
+  Phase 3A, including that conventional temperature tuning reproduces most of the speedup and teacher-only softening is ~1.8x faster.
+  Temperature is a discovered confound and a baseline, not a contribution.
+
+## Open methodological concerns
+- Only three independent teacher/split configurations; pairs within a configuration share a teacher and split, so pooled intervals are optimistic.
+- Phase 3A pilots use five outcome-selected pairs and single deterministic runs; temperature grids were screened on those same pairs.
+- Grokking convergence is numerically fragile (float32 differences of ~1e-5 move convergence by thousands of steps), so slow-regime differences
+  below ~3,000 steps are not interpretable; fast regimes are well outside this noise.
+- Hyperparameters (weight decay, lr, alpha) are untuned and right-censoring at 30,000 steps affects supervised runs.
+- Compute accounting is not complete for any intervention yet: teacher training/inference and interpretability analysis cost must be included,
+  and teacher training dominates a single student's cost (break-even ~7 students).
+- Key-frequency content cannot be separated from label structure in the filtered targets; Fourier dominance tracks generalization rather than
+  leading it, which limits development-triggered methods.
 
 ---
 
@@ -137,3 +160,11 @@ Findings (`docs/phase3a/pilot_report.md`): standard T=2 KD targets are almost on
 ## 2026-11-01 (Phase 3A Steps 1–2) — pipeline audit and temperature/softness study
 
 Branch `feat/phase3a-frequency-causal-test`. **Audit** (`docs/phase3a/audit/kd_pipeline_audit.md`): the 2,400-step difference between the original and full-grid KD pipelines is numerical sensitivity, not a bug: inputs/objective identical, teacher logits differ at float32 rounding (≤ 2.3e-5; same as evaluating the same rows in a different batch shape), training is bitwise deterministic, and 3e-6-level noise changes convergence steps by 1.3k–4.6k in slow regimes. **Step 2** (`docs/phase3a/step2_report.md`, 90 new runs on the five pilot pairs): conventional KD temperature tuning (T = 8–16) converges in 319–1,539 steps in 5/5 pairs (vs supervised / T = 2 KD at thousands or never); teacher-only softening (T_s = 2, T_t = 8–32, ≡ the pilot's logit scaling) is ~1.8× faster still (median 475–525); softness, not KD-gradient magnitude, is the dominant factor (T = 2 with λ = 10 stays slow; soft targets are fast for λ = 1–10); label-smoothing at matched entropy fails (1/5), so the teacher's structured soft probabilities are needed; no full-grid projection is needed (training-row logits reproduce the pilot within 50 steps). Code: `src/analysis/kd_conditions.py`, `scripts/{audit_kd_pipelines,run_audit_repro,report_audit,step2_prepare,step2_gradient_diagnostics,run_phase3a_step2,analyze_phase3a_step2}.py`; `kd_loss` gained `teacher_temperature` and `kd_weight`; training gained dense early evaluation and optional early stopping (horizon recorded). 77 tests pass. Not done: the 30-pair confirmatory sweep (frozen condition list proposed in the report), Phase 3B.
+
+
+---
+
+## 2026-11-02 — consolidation after proposal feedback (documentation only)
+No new experiments or code changes. README rewritten as a concise entry point (scope, phase status, robust vs exploratory findings, direction);
+this file gained the current-status and open-concerns blocks above. Detailed reports are unchanged. Two candidate interventions are under
+comparison (development-aware circuit-guided scheduling; teacher-frequency-guided supervision); none is chosen or implemented.
