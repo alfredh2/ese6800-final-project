@@ -16,7 +16,7 @@ intervention to build is being decided by the experiments below.
 |---|---|---|
 | 1. Training dynamics | Teacher plus paired supervised/KD students; trajectories and compute | Complete ([summary](PHASE1_SUMMARY.md)) |
 | 2. Circuit development | Fourier circuit measures, ablations, KD vs supervised development | Complete ([report](docs/phase2/phase2_report.md)) |
-| 3A. Causal distillation experiments | Is the teacher's key-frequency content necessary/sufficient for KD's benefit? | **Ongoing**, pilot done ([pilot report](docs/phase3a/pilot_report.md)) |
+| 3A. Causal distillation experiments | Is the teacher's key-frequency content necessary/sufficient for KD's benefit? | **Ongoing**, pilot and steps 1-2 done ([pilot report](docs/phase3a/pilot_report.md), [steps 1-2](docs/phase3a/step2_report.md)) |
 | 3B/3C, 4 | Data scheduling, progressive distillation, systems evaluation | Not started; to be motivated by Phase 3A |
 
 ## Key findings so far
@@ -35,12 +35,20 @@ T = 2 the teacher's targets are almost one-hot and standard KD's benefit over su
 teacher's key frequencies could not be assessed there. Full-logit and key-only targets made soft (entropy-matched to the key-removed targets)
 reached 95% validation accuracy in roughly 300 to 650 steps in all five pairs, versus thousands of steps or never for standard-calibration
 training; soft label-only targets did not reproduce this (1/5 converged), and key-removed targets plateaued below 95%. Not yet replicated
-across the 30 pairs or compared against tuned conventional KD.
+across the 30 pairs.
+
+**Phase 3A steps 1-2: audit and temperature study (preliminary).** The earlier disagreement between two KD pipelines is legitimate numerical
+sensitivity of grokking (teacher-logit differences of about 2e-5 shift convergence by thousands of steps), not a bug; re-runs are bitwise
+reproducible. On the same five pairs, conventional KD at T = 8 to 16 reached 95% validation accuracy in roughly 850 to 1,200 steps (5/5),
+so ordinary temperature tuning reproduces most of the speedup; teacher-only softening was about 1.8x faster (about 475 to 525 steps). Softness
+mattered more than gradient scale, label smoothing at matched entropy did not reproduce it (1/5), and the full-grid projection added no
+information over training-row logits. Single runs on outcome-selected pairs; a 30-pair confirmation has not been run
+([report](docs/phase3a/step2_report.md), [audit](docs/phase3a/audit/kd_pipeline_audit.md)).
 
 ## Current direction and open questions
 The results point from development-aware circuit alignment toward **interpretability-guided distillation target design**, pending the questions below.
-1. Is the speedup reproducible with ordinary KD temperature tuning, or does it depend on this particular target-calibration procedure?
-2. How much of KD's benefit comes from the teacher's key Fourier components versus target softness, confidence, or gradient scaling?
+1. Is the speedup reproducible with ordinary KD temperature tuning? Largely yes on the five pilot pairs (T = 8 to 16), with teacher-only softening still about 1.8x faster; to be confirmed on the 30 pairs.
+2. How much of KD's benefit comes from the teacher's key Fourier components versus target softness, confidence, or gradient scaling? Softness dominates gradient scaling in the pilot; the contribution of key components is still open.
 3. Do the fast-converging students learn the same functional circuits as ordinary KD students?
 4. Can this lead to a method that reduces *total* training compute (teacher included), not only student optimization steps?
 
@@ -64,9 +72,12 @@ gitignored; small summaries and figures are tracked under `docs/`.
     # Phase 3A pilot
     .venv/bin/python scripts/build_teacher_targets.py A:100 ...                     # frozen filtered teacher targets
     .venv/bin/python scripts/run_phase3a_pilot.py && .venv/bin/python scripts/analyze_phase3a.py
+    # Phase 3A steps 1-2 (audit, temperature study)
+    .venv/bin/python scripts/audit_kd_pipelines.py && .venv/bin/python scripts/run_audit_repro.py && .venv/bin/python scripts/report_audit.py
+    .venv/bin/python scripts/step2_prepare.py && .venv/bin/python scripts/run_phase3a_step2.py && .venv/bin/python scripts/analyze_phase3a_step2.py
 
 ## Documentation
-- Reports: [`PHASE1_SUMMARY.md`](PHASE1_SUMMARY.md) · [`docs/phase2/phase2_report.md`](docs/phase2/phase2_report.md) · [`docs/phase3a/pilot_report.md`](docs/phase3a/pilot_report.md)
+- Reports: [`PHASE1_SUMMARY.md`](PHASE1_SUMMARY.md) · [`docs/phase2/phase2_report.md`](docs/phase2/phase2_report.md) · [`docs/phase3a/pilot_report.md`](docs/phase3a/pilot_report.md) · [`docs/phase3a/step2_report.md`](docs/phase3a/step2_report.md) · [`docs/phase3a/audit/kd_pipeline_audit.md`](docs/phase3a/audit/kd_pipeline_audit.md)
 - Protocols: [`docs/phase2/analysis_protocol.md`](docs/phase2/analysis_protocol.md) (frozen) · [`docs/phase3a/pilot_protocol.md`](docs/phase3a/pilot_protocol.md) (with dated amendments)
 - Supporting: [`docs/phase2/reference_methodology.md`](docs/phase2/reference_methodology.md) · [`docs/reference_setup.md`](docs/reference_setup.md) (comparison with the reference grokking setup) · [`docs/phase3a/target_diagnostics.md`](docs/phase3a/target_diagnostics.md) · tables and figures in `docs/phase1/`, `docs/phase2/`, `docs/phase3a/`
 - Running log: [`PROGRESS.md`](PROGRESS.md)
