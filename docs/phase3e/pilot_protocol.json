@@ -1,0 +1,106 @@
+{
+ "status": "frozen before any frequency-aligned student was trained",
+ "pairs": [
+  "A:100",
+  "A:104",
+  "A:103",
+  "B:102",
+  "C:105"
+ ],
+ "alpha": 0.5,
+ "student_temperature": 8.0,
+ "lambdas": [
+  100,
+  300,
+  1000
+ ],
+ "lambda_rationale": "geometric x3 grid around lambda ~ 300, where the key term's initial parameter-gradient norm is ~ the T=8 KD gradient norm",
+ "initial_gradient_ratio_lambda_over_kd": {
+  "A:100": {
+   "100": 0.30838024572921097,
+   "300": 0.9251407371876329,
+   "1000": 3.0838024572921094
+  },
+  "A:104": {
+   "100": 0.36830989196370767,
+   "300": 1.1049296758911231,
+   "1000": 3.6830989196370765
+  },
+  "A:103": {
+   "100": 0.2750725433293284,
+   "300": 0.8252176299879852,
+   "1000": 2.750725433293284
+  },
+  "B:102": {
+   "100": 0.10894168489819563,
+   "300": 0.32682505469458684,
+   "1000": 1.0894168489819562
+  },
+  "C:105": {
+   "100": 0.30049393326549273,
+   "300": 0.9014817997964782,
+   "1000": 3.0049393326549274
+  }
+ },
+ "random_control_gradient_factor": {
+  "A:100": 33.01736128914196,
+  "A:104": 20.828411079905692,
+  "A:103": 26.908157225664787,
+  "B:102": 22.111690690944894,
+  "C:105": 32.462675965663095
+ },
+ "random_freqs": {
+  "A:100": [
+   4,
+   38,
+   41,
+   42
+  ],
+  "A:104": [
+   16,
+   27,
+   42,
+   52
+  ],
+  "A:103": [
+   2,
+   24,
+   39,
+   47
+  ],
+  "B:102": [
+   17,
+   37,
+   56
+  ],
+  "C:105": [
+   6,
+   19,
+   40,
+   48
+  ]
+ },
+ "reused_baselines": {
+  "supervised": "results/<root>/seed_<s>/supervised",
+  "std_T8": "results/phase3a/step2/runs/<pair>/std_T8",
+  "tonly_T16": "results/phase3a/step2/runs/<pair>/tonly_T16"
+ },
+ "noise": {
+  "sigma": 3e-06,
+  "draws": 3,
+  "applies_to": "std T=8 baseline (before) and the frozen key lambda (after selection)"
+ },
+ "run": {
+  "max_steps": 30000,
+  "eval_dense_until": 1000,
+  "eval_dense_every": 25,
+  "early_stop_after": 3000,
+  "metric": "first step starting >= 400 steps of validation accuracy >= 0.95"
+ },
+ "selection_rule": "frozen lambda = the grid value with the lowest restricted mean steps (non-converged = 30,000) of the KEY condition over the five pairs; ties -> smaller lambda",
+ "promising_if": [
+  "key RMST below std T=8 RMST by more than the T=8 noise floor (largest |difference| between the original and any noise replicate), faster in >= 4/5 pairs",
+  "key faster than the gradient-matched random control by more than the noise floor in >= 4/5 pairs",
+  "advantage not erased by the overhead (one-off identification and per-step auxiliary FLOPs)"
+ ]
+}

@@ -47,6 +47,8 @@ class TrainConfig:
     eval_dense_until: int = 0  # evaluate every eval_dense_every steps up to this step (dense early resolution)
     eval_dense_every: int = 25
     early_stop_after: int = 0  # >0: stop this many steps after the 95% target has been held for 400 steps (horizon recorded)
+    freq_aux_path: str = ""  # if set: torch file with a FreqAux (src/freq_loss.py) for the training rows; needs freq_lambda > 0
+    freq_lambda: float = 0.0  # weight of the teacher-frequency alignment loss added to the KD loss (0 = off)
     teacher_logits_path: str = ""  # if set (loss == "kd"): frozen target logits for the training rows, loaded instead of running the teacher
 
 

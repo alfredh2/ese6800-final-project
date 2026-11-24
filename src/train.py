@@ -8,6 +8,7 @@ from .checkpointing import env_info, load_checkpoint, log_spaced_steps, save_che
 from .data import build_dataset, save_split
 from .evaluate import evaluate
 from .metrics import MetricsLogger, first_sustained_by_window, first_sustained_step
+from .freq_loss import FreqAux, frequency_flops_per_step, frequency_loss, frequency_setup_flops
 from .losses import ce_loss, kd_loss
 from .model import build_model, forward_flops
 
@@ -78,10 +79,19 @@ def train(cfg, resume_from=None):
         cost.update(teacher_train_flops=json.load(open(os.path.join(tc.teacher_run_dir, "summary.json")))["final"]["train_flops"],
                     kd_alpha=tc.kd_alpha, kd_temperature=tc.kd_temperature)
     bs = tc.batch_size or n_tr
+    aux = None
+    if tc.freq_lambda > 0:
+        assert tc.loss == "kd" and tc.freq_aux_path and bs == n_tr, "frequency alignment needs full-batch KD and freq_aux_path"
+        aux = torch.load(tc.freq_aux_path, map_location=device)
+        aux = FreqAux(**{k: aux[k] for k in ("Phi", "C_T", "norm", "freqs")}).to(device)
+        assert aux.Phi.shape[1] == n_tr and aux.C_T.shape[1] == cfg.data.p, (aux.Phi.shape, aux.C_T.shape)
+        cost.update(freq_aux_path=tc.freq_aux_path, freq_lambda=tc.freq_lambda, freq_freqs=aux.freqs,
+                    freq_flops_per_step=frequency_flops_per_step(aux.Phi.shape[0], n_tr, cfg.data.p),
+                    freq_setup_flops=frequency_setup_flops(aux.Phi.shape[0], n_tr, cfg.data.p))
     ckpt_steps = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     logger = MetricsLogger(run_dir)
     gen = torch.Generator(device=device).manual_seed(tc.seed)
-    flops_per_step = 3 * forward_flops(model, bs)  # fwd + bwd ~ 3x fwd
+    flops_per_step = 3 * forward_flops(model, bs) + (cost["freq_flops_per_step"] if aux is not None else 0)  # fwd + bwd ~ 3x fwd (+ auxiliary term)
     train_time = 0.0
     model.train()
 
@@ -89,13 +99,13 @@ def train(cfg, resume_from=None):
         if device.startswith("cuda"):
             torch.cuda.synchronize()
 
-    def log_eval(step, ce_loss, kd=None):
+    def log_eval(step, ce_loss, kd=None, fl=None):
         # Eval time is excluded from elapsed training time.
         tr_loss, tr_acc = evaluate(model, xtr, ytr)
         va_loss, va_acc = evaluate(model, *data["val"])
         logger.log({"step": step, "train_loss": tr_loss, "train_acc": tr_acc, "val_loss": va_loss,
                     "val_acc": va_acc, "ce_loss": tr_loss if ce_loss is None else ce_loss,
-                    "kd_loss": 0.0 if kd is None else kd,
+                    "kd_loss": 0.0 if kd is None else kd, **({"freq_loss": fl} if aux is not None else {}),
                     "elapsed_s": train_time, "train_flops": step * flops_per_step})
 
     if start == 0:
@@ -113,8 +123,12 @@ def train(cfg, resume_from=None):
             xb, yb = xtr[idx], ytr[idx]
         if tc.loss == "kd":
             tl = teacher_logits if bs == n_tr else teacher_logits[idx]
-            loss, ce_c, kd_c = kd_loss(model(xb), tl, yb, tc.kd_alpha, tc.kd_temperature,
+            lg = model(xb)
+            loss, ce_c, kd_c = kd_loss(lg, tl, yb, tc.kd_alpha, tc.kd_temperature,
                                        teacher_temperature=tc.kd_teacher_temperature or None, kd_weight=tc.kd_weight)
+            if aux is not None:
+                fl_c = frequency_loss(lg, aux)
+                loss = loss + tc.freq_lambda * fl_c
         else:
             loss = ce_c = ce_loss(model(xb), yb); kd_c = None
         opt.zero_grad(set_to_none=True)
@@ -125,7 +139,7 @@ def train(cfg, resume_from=None):
         dense = tc.eval_dense_until and step <= tc.eval_dense_until and step % tc.eval_dense_every == 0
         evaluated = step % tc.eval_every == 0 or dense or step in ckpt_steps or step == tc.steps
         if evaluated:
-            log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item())
+            log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item(), None if aux is None else fl_c.item())
         stop = False
         if evaluated and tc.early_stop_after:
             ok_since = (ok_since if ok_since is not None else step) if logger.rows[-1]["val_acc"] >= tc.target_val_acc else None
