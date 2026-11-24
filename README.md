@@ -14,8 +14,8 @@ project (possible future work). Setup differences from the reference are in [`do
 | 1. Training dynamics | Teachers plus 30 paired supervised/KD students | Complete ([summary](PHASE1_SUMMARY.md)) |
 | 2. Developmental interpretability | Fourier circuit measures, ablations, KD vs supervised development | Complete ([report](docs/phase2/phase2_report.md)) |
 | 3A. Causal experiments | Which part of KD's benefit comes from teacher frequency content vs target softness? | Exploratory runs done ([pilot](docs/phase3a/pilot_report.md), [temperature study](docs/phase3a/step2_report.md)); no large-scale confirmatory experiment yet |
-| Next | Choose one interpretability-guided intervention | Undecided |
-| Final | Evaluate it against strong baselines, including temperature-tuned KD, with full compute accounting | Not started |
+| Intervention | Teacher-frequency-guided KD: auxiliary key-frequency alignment loss vs temperature-tuned KD and a random-frequency control | Pilot done, negative ([report](docs/phase3e/frequency_kd_report.md)); no confirmatory run |
+| Final | Evaluate against strong baselines, including temperature-tuned KD, with full compute accounting | Not started |
 
 ## Findings
 **Robust (30 paired runs, three teacher/split configurations).**
@@ -39,9 +39,9 @@ project (possible future work). Setup differences from the reference are in [`do
 Temperature is a discovered confound and a baseline to beat, not a contribution of this project, and no novelty claim is made for soft targets.
 
 ## Direction
-Next is choosing one interpretability-guided intervention, to be evaluated against supervised training and strong temperature-tuned KD (including
+The chosen intervention (teacher-frequency-guided KD) showed no advantage over temperature-tuned KD in a five-pair pilot (exploratory); the final evaluation should be of the baseline ladder, evaluated against supervised training and strong temperature-tuned KD (including
 teacher-only softening), with paired multi-seed comparisons and full compute accounting (teacher inference, interpretability analysis, student
-training). Development-aware circuit scheduling and teacher-frequency-guided supervision are the candidates under consideration.
+training). Development-aware circuit scheduling remains a possible future direction.
 Open methodological concerns are listed in [`PROGRESS.md`](PROGRESS.md).
 
 ## Setup
@@ -66,7 +66,7 @@ gitignored; small summaries and figures are tracked under `docs/`.
     .venv/bin/python scripts/step2_prepare.py && .venv/bin/python scripts/run_phase3a_step2.py && .venv/bin/python scripts/analyze_phase3a_step2.py
 
 ## Documentation
-- Reports: [`PHASE1_SUMMARY.md`](PHASE1_SUMMARY.md) · [`docs/phase2/phase2_report.md`](docs/phase2/phase2_report.md) · [`docs/phase3a/pilot_report.md`](docs/phase3a/pilot_report.md) · [`docs/phase3a/step2_report.md`](docs/phase3a/step2_report.md) · [`docs/phase3a/audit/kd_pipeline_audit.md`](docs/phase3a/audit/kd_pipeline_audit.md) · [`docs/phase3d/feasibility_report.md`](docs/phase3d/feasibility_report.md) (exploratory: circuit-importance data selection)
+- Reports: [`PHASE1_SUMMARY.md`](PHASE1_SUMMARY.md) · [`docs/phase2/phase2_report.md`](docs/phase2/phase2_report.md) · [`docs/phase3a/pilot_report.md`](docs/phase3a/pilot_report.md) · [`docs/phase3a/step2_report.md`](docs/phase3a/step2_report.md) · [`docs/phase3a/audit/kd_pipeline_audit.md`](docs/phase3a/audit/kd_pipeline_audit.md) · [`docs/phase3e/frequency_kd_report.md`](docs/phase3e/frequency_kd_report.md) · [`docs/phase3d/feasibility_report.md`](docs/phase3d/feasibility_report.md) (exploratory: circuit-importance data selection)
 - Protocols: [`docs/phase2/analysis_protocol.md`](docs/phase2/analysis_protocol.md) (frozen) · [`docs/phase3a/pilot_protocol.md`](docs/phase3a/pilot_protocol.md) (with dated amendments)
 - Supporting: [`docs/phase2/reference_methodology.md`](docs/phase2/reference_methodology.md) · [`docs/reference_setup.md`](docs/reference_setup.md) (comparison with the reference grokking setup) · [`docs/phase3a/target_diagnostics.md`](docs/phase3a/target_diagnostics.md) · tables and figures in `docs/phase1/`, `docs/phase2/`, `docs/phase3a/`
 - Running log: [`PROGRESS.md`](PROGRESS.md)

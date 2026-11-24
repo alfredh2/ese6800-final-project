@@ -9,7 +9,7 @@ bottom; this block is the current state. Work is on `feat/phase3a-frequency-caus
   families and progressive distillation are out of the core project (future work only).
 - **Phase 1** complete (30 paired supervised/KD runs, 3 teachers). **Phase 2** complete (Fourier circuit tracking, all 30 pairs). **Phase 3A**:
   exploratory frequency-filtering and temperature experiments done on five outcome-selected pairs; no confirmatory 30-pair experiment yet.
-- **Next:** decide one intervention. **Final:** evaluate it against supervised, conventional KD and temperature-tuned KD (including teacher-only
+- **Intervention (decided):** teacher-frequency-guided KD (auxiliary key-frequency alignment). Pilot negative (see the 2026-11-23 later entry); no confirmatory run. **Final:** evaluate it against supervised, conventional KD and temperature-tuned KD (including teacher-only
   softening) with paired multi-seed comparisons and full compute accounting.
 - **Robust:** Phase 1 reliability/compute result; Phase 2 teacher-frequency alignment in KD students (30 pairs). **Exploratory:** everything in
   Phase 3A, including that conventional temperature tuning reproduces most of the speedup and teacher-only softening is ~1.8x faster.
@@ -174,4 +174,10 @@ comparison (development-aware circuit-guided scheduling; teacher-frequency-guide
 
 ## 2026-11-23 — circuit-importance data-selection feasibility diagnostic (exploratory)
 Branch `feat/circuit-guided-data-selection` (from `feat/phase3a-frequency-causal-test`). Diagnostic only: no new training, no curriculum. Per-example importance (correct-logit margin drop when the teacher's key circuit is ablated; embedding ablation and logit projection, with random controls) for all three teachers, compared with per-example trajectories of the 60 existing students (`docs/phase3d/feasibility_report.md`). Findings: nearly all examples depend on the circuit; variation is mostly label-class (embedding ablation, adj. R² 0.56-0.97) or teacher margin (logit projection, Spearman about -0.4); the two interventions mostly disagree; importance adds ≤ +0.01 out-of-fold Spearman beyond class + teacher confidence and nothing beyond the student's own early loss (pre-specified practical threshold 0.05). Overhead is negligible (3.4e11 FLOPs, 0.08% of teacher training). Head and neuron-group ablations show the procedure is generic but scores are intervention-dependent. Verdict: not promising as framed; an intervention test would be needed to show informativeness. Code: `src/analysis/{importance,importance_eval}.py`, `scripts/{importance_teachers,analyze_importance_variation,student_trajectories,analyze_importance_predictive,importance_generic_ablations,export_phase3d_results}`, `tests/test_importance.py` (88 tests pass).
+
+
+---
+
+## 2026-11-23 (later) — teacher-frequency-guided KD: loss, interpretation, pilot (exploratory, negative)
+Branch `feat/teacher-frequency-guided-kd`. Implemented `L_KD + λ·L_freq` (`src/freq_loss.py`, config `freq_aux_path`/`freq_lambda`, 97 tests pass): normalized squared error of the student's key-frequency (a+b) Fourier coefficients on training rows only, from cached teacher logits. It is projected logit matching (key-subspace-restricted L2), i.e. KD with anisotropic weights; it adds no teacher information (key subspace holds 98-99% of teacher logit energy) and is not novel. Overhead: 2e10 FLOPs once, +0.6% FLOPs and +6% clean wall-clock per step. Pilot (five pairs, protocol frozen before training, `docs/phase3e/pilot_protocol.json`): key alignment at T = 8 is not faster than tuned KD (RMST 1015 vs 855 at the frozen λ = 100; worse at larger λ), is slower than teacher-only softening (460), and loses to a gradient-matched random-frequency control (635; post-hoc observation, possibly a non-key suppression regularizer). Noise floor in this regime up to 450 steps (B/102). Verdict: unpromising; no 30-pair run launched. Details: `docs/phase3e/frequency_kd_report.md`.
 
