@@ -168,3 +168,10 @@ Branch `feat/phase3a-frequency-causal-test`. **Audit** (`docs/phase3a/audit/kd_p
 No new experiments or code changes. README rewritten as a concise entry point (scope, phase status, robust vs exploratory findings, direction);
 this file gained the current-status and open-concerns blocks above. Detailed reports are unchanged. Two candidate interventions are under
 comparison (development-aware circuit-guided scheduling; teacher-frequency-guided supervision); none is chosen or implemented.
+
+
+---
+
+## 2026-11-23 — circuit-importance data-selection feasibility diagnostic (exploratory)
+Branch `feat/circuit-guided-data-selection` (from `feat/phase3a-frequency-causal-test`). Diagnostic only: no new training, no curriculum. Per-example importance (correct-logit margin drop when the teacher's key circuit is ablated; embedding ablation and logit projection, with random controls) for all three teachers, compared with per-example trajectories of the 60 existing students (`docs/phase3d/feasibility_report.md`). Findings: nearly all examples depend on the circuit; variation is mostly label-class (embedding ablation, adj. R² 0.56-0.97) or teacher margin (logit projection, Spearman about -0.4); the two interventions mostly disagree; importance adds ≤ +0.01 out-of-fold Spearman beyond class + teacher confidence and nothing beyond the student's own early loss (pre-specified practical threshold 0.05). Overhead is negligible (3.4e11 FLOPs, 0.08% of teacher training). Head and neuron-group ablations show the procedure is generic but scores are intervention-dependent. Verdict: not promising as framed; an intervention test would be needed to show informativeness. Code: `src/analysis/{importance,importance_eval}.py`, `scripts/{importance_teachers,analyze_importance_variation,student_trajectories,analyze_importance_predictive,importance_generic_ablations,export_phase3d_results}`, `tests/test_importance.py` (88 tests pass).
+
