@@ -1,7 +1,7 @@
 # Progress Report
 
 Running log for *Interpretability-Accelerated Knowledge Distillation* (modular addition, p=113). Dated entries below are history, newest at the
-bottom; this block is the current state. Work is on `feat/phase3a-frequency-causal-test` (earlier entries name the branch they were done on).
+bottom; this block is the current state. Current work is on `feat/baseline-ladder-confirmation`, which contains the circuit-importance and frequency-guided-KD branches (earlier entries name the branch they were done on).
 
 ## Current status
 - **Scope (narrowed after proposal feedback):** synthetic modular addition p=113 only; existing one-layer teacher (128/512) and student (64/256)
@@ -9,10 +9,8 @@ bottom; this block is the current state. Work is on `feat/phase3a-frequency-caus
   families and progressive distillation are out of the core project (future work only).
 - **Phase 1** complete (30 paired supervised/KD runs, 3 teachers). **Phase 2** complete (Fourier circuit tracking, all 30 pairs). **Phase 3A**:
   exploratory frequency-filtering and temperature experiments done on five outcome-selected pairs; no confirmatory 30-pair experiment yet.
-- **Intervention (decided):** teacher-frequency-guided KD (auxiliary key-frequency alignment). Pilot negative (see the 2026-11-23 later entry); no confirmatory run. **Final:** evaluate it against supervised, conventional KD and temperature-tuned KD (including teacher-only
-  softening) with paired multi-seed comparisons and full compute accounting.
-- **Robust:** Phase 1 reliability/compute result; Phase 2 teacher-frequency alignment in KD students (30 pairs). **Exploratory:** everything in
-  Phase 3A, including that conventional temperature tuning reproduces most of the speedup and teacher-only softening is ~1.8x faster.
+- **Final evaluation done (2026-11-25):** baseline ladder confirmed on the 25 out-of-pilot pairs (T=8 and teacher-only KD converge 25/25 in about 1,200 and 400 steps versus 19,300 for supervised, same direction in all three configurations); circuit analysis shows fast KD students reach Fourier dominance *before* generalization (supervised/T=2: with it); frequency-guided KD stays a negative pilot, unconfirmed on the 25 pairs. No further interventions are planned. Tables: `docs/final/`.
+- **Robust:** Phase 1 reliability/compute result; Phase 2 teacher-frequency alignment in KD students (30 pairs); softened-target speedup (25 out-of-pilot pairs, three teachers). **Exploratory:** circuit-timing analysis (3 representative pairs plus a breadth check) and the frequency-guided pilot.
   Temperature is a discovered confound and a baseline, not a contribution.
 
 ## Open methodological concerns
@@ -180,4 +178,14 @@ Branch `feat/circuit-guided-data-selection` (from `feat/phase3a-frequency-causal
 
 ## 2026-11-23 (later) — teacher-frequency-guided KD: loss, interpretation, pilot (exploratory, negative)
 Branch `feat/teacher-frequency-guided-kd`. Implemented `L_KD + λ·L_freq` (`src/freq_loss.py`, config `freq_aux_path`/`freq_lambda`, 97 tests pass): normalized squared error of the student's key-frequency (a+b) Fourier coefficients on training rows only, from cached teacher logits. It is projected logit matching (key-subspace-restricted L2), i.e. KD with anisotropic weights; it adds no teacher information (key subspace holds 98-99% of teacher logit energy) and is not novel. Overhead: 2e10 FLOPs once, +0.6% FLOPs and +6% clean wall-clock per step. Pilot (five pairs, protocol frozen before training, `docs/phase3e/pilot_protocol.json`): key alignment at T = 8 is not faster than tuned KD (RMST 1015 vs 855 at the frozen λ = 100; worse at larger λ), is slower than teacher-only softening (460), and loses to a gradient-matched random-frequency control (635; post-hoc observation, possibly a non-key suppression regularizer). Noise floor in this regime up to 450 steps (B/102). Verdict: unpromising; no 30-pair run launched. Details: `docs/phase3e/frequency_kd_report.md`.
+
+
+---
+
+## 2026-11-25 — final evaluation: baseline ladder, mechanism, systems accounting
+Branch `feat/baseline-ladder-confirmation`. No new losses or interventions. Code: `scripts/run_ladder.py` (T=8 and teacher-only T_t=16/T_s=2 on the 25 pairs outside the Phase 3A/3E pilots, frozen step-2 conditions, same init asserted), `bench_ladder.py` (clean per-step time), `analyze_ladder.py`, `run_ladder_dense.py` (checkpoints every 25 steps), `analyze_fast_students.py`, `export_final_results.sh`; `tests/test_ladder.py`. Outputs: `docs/final/`.
+- **Ladder (25 pairs; A 7, B 9, C 9):** mean steps supervised 19,274 (20/25 converged), T=2 13,992, T=8 1,232, teacher-only 415 (25/25 each); reductions vs supervised 27% / 94% / 98%; teacher-only is 66% below T=8; same sign in 3/3 configurations. CIs are stratified paired bootstraps conditional on the three teachers. Pilot pairs reported separately and consistent. Wall-clock uses clean per-step timing (supervised 1.85 ms, KD 2.02 ms).
+- **Accounting:** teacher 4.18e14 FLOPs; break-even vs supervised 5.0-10.3 students (T=8 / teacher-only; 12.9-85.4 for T=2). Frequency-guided pilot adds 2.1e10 one-off and +0.6% FLOPs/+6.3% wall-clock per step; no end-to-end gain (break-even 6.8 vs 6.7).
+- **Mechanism:** representative pairs chosen by a rule fixed before circuit analysis (median T=8 convergence step per configuration: A:108, B:101, C:108). Dense re-runs reproduced the original convergence steps (max 425 steps). Fast students are established and causally dependent, but Fourier dominance precedes generalization (median step ratio 0.25 / 0.44) instead of coinciding with it (1.02 / 1.03); Spearman of dominance vs generalization step falls from 0.96-1.00 to about 0. Teacher-key recovery 1.00 (T=2, teacher-only), 0.75 (T=8), 0.25 (supervised), median over 25 pairs. One T=8 student (B:108) never became an established circuit within its run (slow pair).
+- **Caveats:** only three teachers; T and T_t chosen from the pilot-pair screen (not on the 25); milestone thresholds were fixed in Phase 2 and some sustain windows span different step counts for slow versus fast runs; frequency alignment is not full circuit transfer; early-stopped runs cannot show the late weight-norm cleanup.
 
