@@ -1,0 +1,172 @@
+{
+ "A": {
+  "head0": {
+   "mean_drop": 13.816192660559503,
+   "cv": 0.31684809230970684,
+   "flip_rate": 0.20621247716001045,
+   "spearman_logit_fourier": 0.04054680367713955,
+   "spearman_emb_fourier": 0.21827725468961096
+  },
+  "head1": {
+   "mean_drop": 13.842238038863877,
+   "cv": 0.4142899043464926,
+   "flip_rate": 0.2746019316105455,
+   "spearman_logit_fourier": 0.28591210969690295,
+   "spearman_emb_fourier": 0.6143590593714776
+  },
+  "head2": {
+   "mean_drop": 13.78403922578617,
+   "cv": 0.4175409502634159,
+   "flip_rate": 0.2578961106760637,
+   "spearman_logit_fourier": 0.31159810422136414,
+   "spearman_emb_fourier": 0.6190587308328955
+  },
+  "head3": {
+   "mean_drop": 13.681976778144408,
+   "cv": 0.3219441740845975,
+   "flip_rate": 0.19603236752806055,
+   "spearman_logit_fourier": 0.031468466849332036,
+   "spearman_emb_fourier": 0.2325772467918286
+  },
+  "neurons_freq5": {
+   "n_neurons": 188,
+   "mean_drop": 16.07618449929799,
+   "cv": 0.18835983357407687,
+   "flip_rate": 0.27773427303576087,
+   "spearman_logit_fourier": 0.020099610793847554
+  },
+  "neurons_freq8": {
+   "n_neurons": 138,
+   "mean_drop": 14.815252855221742,
+   "cv": 0.509736980439278,
+   "flip_rate": 0.4617593317671626,
+   "spearman_logit_fourier": 0.10172026911842373
+  },
+  "neurons_freq44": {
+   "n_neurons": 69,
+   "mean_drop": 13.355718768504916,
+   "cv": 0.1493017650333625,
+   "flip_rate": 0.00026102845210127906,
+   "spearman_logit_fourier": -0.5284990831328472
+  },
+  "neurons_freq50": {
+   "n_neurons": 117,
+   "mean_drop": 9.604807966466797,
+   "cv": 0.3186822091573543,
+   "flip_rate": 0.00026102845210127906,
+   "spearman_logit_fourier": 0.011963624787044214
+  },
+  "_seconds": 0.05663896101759747
+ },
+ "B": {
+  "head0": {
+   "mean_drop": 16.062503030548456,
+   "cv": 0.48405573594202417,
+   "flip_rate": 0.37327068650482903,
+   "spearman_logit_fourier": 0.3239434882606018,
+   "spearman_emb_fourier": 0.32709800519205573
+  },
+  "head1": {
+   "mean_drop": 16.817195589129778,
+   "cv": 0.48643180555615184,
+   "flip_rate": 0.4296528321587053,
+   "spearman_logit_fourier": 0.39551982107338124,
+   "spearman_emb_fourier": 0.3959046946826521
+  },
+  "head2": {
+   "mean_drop": 16.82205090663415,
+   "cv": 0.4903026799265108,
+   "flip_rate": 0.40850952753850167,
+   "spearman_logit_fourier": 0.3313916176554336,
+   "spearman_emb_fourier": 0.3783213689886316
+  },
+  "head3": {
+   "mean_drop": 16.359483984237986,
+   "cv": 0.5004640526993541,
+   "flip_rate": 0.39154267815191857,
+   "spearman_logit_fourier": 0.3588993831512005,
+   "spearman_emb_fourier": 0.36306593264368076
+  },
+  "neurons_freq11": {
+   "n_neurons": 208,
+   "mean_drop": 22.09899465012756,
+   "cv": 0.35808810300709454,
+   "flip_rate": 0.7037327068650483,
+   "spearman_logit_fourier": 0.4008132606105855
+  },
+  "neurons_freq16": {
+   "n_neurons": 152,
+   "mean_drop": 14.48247345157903,
+   "cv": 0.1297972348921438,
+   "flip_rate": 0.033672670321064996,
+   "spearman_logit_fourier": -0.17176542691897853
+  },
+  "neurons_freq26": {
+   "n_neurons": 152,
+   "mean_drop": 22.269897353894965,
+   "cv": 0.29543814750658765,
+   "flip_rate": 0.756721482641608,
+   "spearman_logit_fourier": 0.31696402781379546
+  },
+  "_seconds": 0.01516514498507604
+ },
+ "C": {
+  "head0": {
+   "mean_drop": 15.749438384655281,
+   "cv": 0.4531177676709665,
+   "flip_rate": 0.4314800313234142,
+   "spearman_logit_fourier": 0.06659456561171861,
+   "spearman_emb_fourier": 0.4030106386616061
+  },
+  "head1": {
+   "mean_drop": 20.167463118026163,
+   "cv": 0.3423224021866793,
+   "flip_rate": 0.6836335160532498,
+   "spearman_logit_fourier": 0.14347119749680087,
+   "spearman_emb_fourier": 0.4410431260238516
+  },
+  "head2": {
+   "mean_drop": 20.488995707972855,
+   "cv": 0.3382883869622832,
+   "flip_rate": 0.7060819629339598,
+   "spearman_logit_fourier": 0.11231563357755048,
+   "spearman_emb_fourier": 0.44917139668954886
+  },
+  "head3": {
+   "mean_drop": 15.384082158904448,
+   "cv": 0.44949215742823456,
+   "flip_rate": 0.4205168363351605,
+   "spearman_logit_fourier": 0.07253125087586691,
+   "spearman_emb_fourier": 0.3885931028347996
+  },
+  "neurons_freq5": {
+   "n_neurons": 94,
+   "mean_drop": 6.16557084633457,
+   "cv": 0.48027298053098294,
+   "flip_rate": 0.0,
+   "spearman_logit_fourier": 0.1745457923305082
+  },
+  "neurons_freq10": {
+   "n_neurons": 106,
+   "mean_drop": 20.963071516430805,
+   "cv": 0.32259793789829627,
+   "flip_rate": 0.7551553119290002,
+   "spearman_logit_fourier": -0.015827979012140735
+  },
+  "neurons_freq14": {
+   "n_neurons": 185,
+   "mean_drop": 14.871726885192919,
+   "cv": 0.19313186546894134,
+   "flip_rate": 0.17045157922213522,
+   "spearman_logit_fourier": -0.38522380360114666
+  },
+  "neurons_freq53": {
+   "n_neurons": 127,
+   "mean_drop": 15.083139553483303,
+   "cv": 0.3068647842549692,
+   "flip_rate": 0.344296528321587,
+   "spearman_logit_fourier": 0.14822951680770224
+  },
+  "_seconds": 0.018440066021867096
+ }
+}
