@@ -25,6 +25,10 @@ fresh `a` per block prevents chains through pi's cycles, so in-context repeats a
 them predicts a random filler, never pi(a). `lookup_kind = "noise"` replaces pi(a) by a random token: the same
 sequences with nothing to learn, the dilution control. The block length is fixed, so every lag gets the same
 number of targets per sequence.
+**Natural-language mode** (`text_dir`): training batches are windows of a tokenized corpus (src/text_data.py) and
+the induction family above is only used for evaluation probes, built from the corpus' mid-frequency `probe_tokens`
+with length `probe_len`.
+
 In a mixture every sequence starts with a family marker (token `vocab` for induction, `vocab + 1` for lookup), so
 the model's vocabulary is `model_vocab = vocab + 2` and content starts at position `offset = 1`.
 
@@ -59,10 +63,27 @@ class SeqDataConfig:
     perm_seed: int = 0
     lookup_mode: str = "block"  # "block": pi(a) at a fixed slot of every block; "dense": any position (see docstring)
     lookup_prob: float = 0.5    # dense mode: probability that a token is pi(token `lag` back)
+    text_dir: str = ""          # natural-language mode: train on windows of this tokenized corpus (src/text_data.py);
+                                # the induction probes are then drawn from its `probe_tokens` pool
+    probe_len: int = 0          # induction-probe sequence length (0 = seq_len); shorter probes keep evaluation cheap
+                                # with a large vocabulary
+    text_early_min: int = 10    # text ICL score: early = story positions [early_min, early_max),
+    text_early_max: int = 30    # late = story positions [late_min, late_max) (Olsson et al.'s 50th vs 500th token,
+    text_late_min: int = 150    # scaled to short stories)
+    text_late_max: int = 400
 
     @property
     def mixture(self):
         return self.lookup_frac > 0
+
+    @property
+    def text(self):
+        return bool(self.text_dir)
+
+    @property
+    def probe_seq_len(self):
+        """Length of induction sequences (the probes in text mode; also the training sequences otherwise)."""
+        return self.probe_len or self.seq_len
 
     @property
     def offset(self):
@@ -74,7 +95,7 @@ class SeqDataConfig:
 
     @property
     def content_len(self):
-        return self.seq_len - self.offset
+        return self.probe_seq_len - self.offset
 
     def __post_init__(self):
         assert self.vocab >= 2 and self.seq_len >= 4, (self.vocab, self.seq_len)
@@ -85,6 +106,10 @@ class SeqDataConfig:
             assert self.period_max <= self.vocab, "distinct base tokens need period_max <= vocab"
             assert self.markov_alpha <= 0, "distinct bases are permutations: no bigram matrix"
         assert 0 <= self.lookup_frac <= 1, self.lookup_frac
+        assert 0 <= self.probe_len <= self.seq_len, (self.probe_len, self.seq_len)
+        if self.text:
+            assert not self.mixture and self.markov_alpha <= 0, "text mode trains on the corpus only"
+            assert self.text_early_min < self.text_early_max and self.text_late_min < self.text_late_max
         if self.mixture:
             assert self.lookup_kind in ("perm", "noise"), self.lookup_kind
             assert self.lookup_mode in ("block", "dense"), self.lookup_mode
@@ -133,7 +158,14 @@ def sample_tokens(cfg, batch_size, generator, device="cpu", T=None):
     """
     T = transition_matrix(cfg) if T is None else T
     period = torch.randint(cfg.period_min, cfg.period_max + 1, (batch_size,), generator=generator)
-    if cfg.distinct:
+    pool = probe_pool_of(cfg)
+    if pool is not None:                                  # text mode: probes drawn from the corpus' probe pool
+        assert cfg.period_max <= len(pool), (cfg.period_max, len(pool))
+        if cfg.distinct:
+            base = pool[torch.rand(batch_size, len(pool), generator=generator).argsort(-1)[:, : cfg.period_max]]
+        else:
+            base = pool[torch.randint(0, len(pool), (batch_size, cfg.period_max), generator=generator)]
+    elif cfg.distinct:
         base = torch.rand(batch_size, cfg.vocab, generator=generator).argsort(-1)[:, : cfg.period_max]
     elif T is None:
         base = torch.randint(0, cfg.vocab, (batch_size, cfg.period_max), generator=generator)
@@ -175,8 +207,20 @@ def lookup_optimal_loss(cfg):
     return float(-(q * np.log(q) + ((V - 1) * r * np.log(r) if r > 0 else 0.0)))
 
 
+def probe_pool_of(cfg):
+    """LongTensor of probe token ids in text mode, else None."""
+    if not cfg.text:
+        return None
+    from .text_data import load_text
+    return load_text(cfg.text_dir)["pool"]
+
+
 def sample_train_batch(cfg, batch_size, generator, device="cpu", T=None):
-    """Training sequences: induction only, or each row drawn from the lookup family with probability lookup_frac."""
+    """Training sequences: corpus windows in text mode; otherwise induction sequences, or each row drawn from the
+    lookup family with probability lookup_frac."""
+    if cfg.text:
+        from .text_data import load_text, sample_text_windows
+        return sample_text_windows(load_text(cfg.text_dir)["train"], batch_size, cfg.seq_len, generator).to(device)
     ind, _ = sample_tokens(cfg, batch_size, generator, T=T)
     if not cfg.mixture:
         return ind.to(device)
@@ -256,12 +300,18 @@ def target_seen_mask(tokens):
     return (eq & causal[None]).any(-1)
 
 
-def lm_losses(logits, tokens):
+def lm_losses(logits, tokens, max_elems=2 ** 26):
     """Per-position next-token cross-entropy [B, seq_len-1] in float64 (as elsewhere in this repo).
-    logits [B, L, vocab]; position j of the result predicts tokens[:, j+1] from tokens[:, :j+1]."""
-    lg = logits[:, :-1].double()
-    tgt = tokens[:, 1:]
-    return F.cross_entropy(lg.reshape(-1, lg.shape[-1]), tgt.reshape(-1), reduction="none").view(tgt.shape)
+    logits [B, L, vocab]; position j of the result predicts tokens[:, j+1] from tokens[:, :j+1]. Rows are processed
+    in chunks of at most `max_elems` logits, so the float64 copy stays small with a large vocabulary."""
+    B, L, V = logits.shape
+    rows = max(1, max_elems // max(1, (L - 1) * V))
+    out = []
+    for i in range(0, B, rows):
+        lg = logits[i:i + rows, :-1].double()
+        tgt = tokens[i:i + rows, 1:]
+        out.append(F.cross_entropy(lg.reshape(-1, V), tgt.reshape(-1), reduction="none").view(tgt.shape))
+    return torch.cat(out)
 
 
 def _masked_mean(x, mask):

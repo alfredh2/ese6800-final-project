@@ -26,6 +26,7 @@ import yaml
 
 from .analysis.induction import induction_milestones, induction_progress
 from .analysis.lookup import lookup_milestones, lookup_progress
+from .analysis.text import text_progress
 from .checkpointing import env_info, log_spaced_steps
 from .losses import ce_loss, kd_loss
 from .seq_data import SeqDataConfig, lookup_batch, paired_batch, sample_train_batch, transition_matrix
@@ -48,7 +49,9 @@ class SeqTrainConfig:
     ckpt_every: int = 100
     ckpt_log_points: int = 20
     ckpt_opt_every: int = 500   # checkpoints at multiples of this (and the last) also store optimizer + scheduler (resumable)
-    n_train_sequences: int = 0  # 0 = fresh data every step
+    n_train_sequences: int = 0  # 0 = fresh data every step (text mode: must be 0; the corpus is the data)
+    text_eval_size: int = 16    # text mode: number of validation windows in the text evaluation batch
+    float64_loss: bool = True   # float64 training loss (repo default); set False for large vocabularies (memory)
     loss: str = "ce"            # "ce" or "kd"
     kd_alpha: float = 0.5
     kd_temperature: float = 2.0
@@ -246,6 +249,13 @@ def train_seq(cfg, resume=False):
         train_set = sample_train_batch(cfg.data, tc.n_train_sequences, data_gen, T=T)   # CPU; batches moved per step
     ev = eval_batch(cfg, device)
     ev_look = lookup_eval_batch(cfg, device) if cfg.data.mixture else None
+    ev_text = None
+    if cfg.data.text:
+        from .text_data import load_text, text_eval_batch
+        meta = load_text(cfg.data.text_dir)["meta"]
+        assert cfg.data.vocab == meta["vocab"], f"data.vocab must equal the tokenizer vocab ({meta['vocab']})"
+        assert tc.n_train_sequences == 0, "text mode samples windows from the corpus"
+        ev_text = text_eval_batch(cfg.data, tc.text_eval_size, torch.Generator().manual_seed(tc.eval_seed + 2), device)
 
     B = tc.batch_size
     cost = dict(loss=tc.loss, n_params=n_params, student_flops_per_step=3 * seq_forward_flops(model, B),
@@ -300,6 +310,8 @@ def train_seq(cfg, resume=False):
         r = induction_progress(model, ev)
         if ev_look is not None:
             r.update(lookup_progress(model, ev_look))
+        if ev_text is not None:
+            r.update(text_progress(model, ev_text, cfg.data))
         model.train()
         r = dict(step=step, train_loss=train_loss, elapsed_s=elapsed, train_flops=step * flops_per_step
                  + cost["teacher_oneoff_flops"], lr=opt.param_groups[0]["lr"], **r)
@@ -322,14 +334,14 @@ def train_seq(cfg, resume=False):
         logits = model(x)
         s2, y = _flat(logits, x)
         if teacher is None:
-            loss = ce_loss(s2, y)
+            loss = ce_loss(s2, y, tc.float64_loss)
         else:
             if teacher_logits is not None:
                 tl = teacher_logits[idx].to(device)
             else:
                 with torch.no_grad():
                     tl = teacher(x)
-            loss, _, _ = kd_loss(s2, _flat(tl, x)[0], y, tc.kd_alpha, tc.kd_temperature,
+            loss, _, _ = kd_loss(s2, _flat(tl, x)[0], y, tc.kd_alpha, tc.kd_temperature, float64=tc.float64_loss,
                                  teacher_temperature=tc.kd_teacher_temperature or None)
         opt.zero_grad(set_to_none=True)
         loss.backward()
