@@ -39,7 +39,8 @@ def line(run, ref_rows):
     ref = at(ref_rows, r["step"]) if ref_rows else None
     lag = r.get("lag_scores")
     fmt = lambda v: "   -" if v is None else f"{v:4.2f}"
-    return (f"{os.path.basename(run):<18} {r['step']:>6}/{budget:<6} {rate:5.0f}/min  ETA {eta:5.1f} min | "
+    text = (f"text loss {r['text_loss']:5.2f}  text ICL {r['text_icl']:+5.2f} | " if "text_loss" in r else "")
+    return (f"{os.path.basename(run):<18} {r['step']:>6}/{budget:<6} {rate:5.0f}/min  ETA {eta:5.1f} min | {text}"
             f"gap {r['gap']:5.2f}  ref {fmt(ref['gap'] if ref else None)} | solved {fmt(r.get('lookup_solved'))} | "
             f"prevL0 {sum(r['prev_token_scores'][0]):4.2f}  lag L0/L1 {fmt(max(lag[0]) if lag else None)}/"
             f"{fmt(max(lag[1]) if lag else None)}  indL1 {r['max_induction_l1plus']:4.2f}")
