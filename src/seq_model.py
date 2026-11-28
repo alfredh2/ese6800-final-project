@@ -44,7 +44,9 @@ class SeqBlock(nn.Module):
             self.W_in = nn.Parameter(torch.randn(d_model, d_mlp) * s)
             self.W_out = nn.Parameter(torch.randn(d_mlp, d_model) / math.sqrt(d_mlp))
 
-    def forward(self, x, cache=None):
+    def forward(self, x, cache=None, z_hook=None):
+        """z_hook: optional callable z -> z on the per-head attention outputs z [B, heads, P, d_head], applied
+        before W_O (zero / mean ablation, activation patching). The cache records the post-hook z."""
         q = torch.einsum("bpd,hde->bhpe", x, self.W_Q)
         k = torch.einsum("bpd,hde->bhpe", x, self.W_K)
         v = torch.einsum("bpd,hde->bhpe", x, self.W_V)
@@ -53,6 +55,8 @@ class SeqBlock(nn.Module):
         mask = torch.triu(torch.ones(P, P, dtype=torch.bool, device=x.device), 1)
         pattern = F.softmax(scores.masked_fill(mask, float("-inf")), dim=-1)
         z = pattern @ v
+        if z_hook is not None:
+            z = z_hook(z)
         attn_out = torch.einsum("bhpe,hed->bpd", z, self.W_O)
         resid_mid = x + attn_out
         if cache is not None:
@@ -76,14 +80,15 @@ class SeqTransformer(nn.Module):
         self.blocks = nn.ModuleList(SeqBlock(d_model, n_heads, d_mlp, attn_only) for _ in range(n_layers))
         self.W_U = nn.Parameter(torch.randn(d_model, vocab) / math.sqrt(d_model))
 
-    def forward(self, tokens, return_cache=False):
-        """tokens [B, L] -> logits [B, L, vocab]; position j predicts token j+1 (causally masked)."""
+    def forward(self, tokens, return_cache=False, z_hook=None):
+        """tokens [B, L] -> logits [B, L, vocab]; position j predicts token j+1 (causally masked).
+        z_hook: optional callable (layer, z) -> z on each layer's per-head outputs (see SeqBlock.forward)."""
         assert tokens.shape[1] <= self.seq_len, (tokens.shape, self.seq_len)
         cache = {} if return_cache else None
         x = self.W_E[tokens] + self.W_pos[:tokens.shape[1]]
         for i, blk in enumerate(self.blocks):
             bc = {} if return_cache else None
-            x = blk(x, bc)
+            x = blk(x, bc, None if z_hook is None else (lambda z, i=i: z_hook(i, z)))
             if return_cache:
                 cache.update({f"blocks.{i}.{k}": v for k, v in bc.items()})
         logits = x @ self.W_U

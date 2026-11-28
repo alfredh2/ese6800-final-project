@@ -6,8 +6,8 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.seq_data import (SeqDataConfig, icl_score, lm_losses, position_masks, sample_tokens, transition_matrix,
-                          uniform_loss)
+from src.seq_data import (SeqDataConfig, icl_score, lm_losses, paired_batch, paired_gap, position_masks, sample_tokens,
+                          shuffled_control, target_seen_mask, transition_matrix, uniform_loss)
 
 CFG = SeqDataConfig(vocab=16, seq_len=64, period_min=8, period_max=24)
 
@@ -136,3 +136,67 @@ def test_config_rejects_impossible_geometry():
         SeqDataConfig(vocab=16, seq_len=64, period_min=20, period_max=10)  # empty period range
     with pytest.raises(AssertionError):
         SeqDataConfig(vocab=16, seq_len=64, period_min=1, period_max=10)  # no baseline position
+
+
+def test_target_seen_mask_on_a_hand_example_and_on_repeated_positions():
+    t = torch.tensor([[3, 5, 3, 7, 5]])
+    # predictions of tokens 1..4 = [5, 3, 7, 5]; seen in the context before them: no, yes, no, yes
+    assert target_seen_mask(t)[0].tolist() == [False, True, False, True]
+    tokens, period = sample_tokens(CFG, 16, gen())
+    ind, _ = position_masks(period, CFG.seq_len)
+    assert target_seen_mask(tokens)[ind].all()       # every induction target has been seen
+
+
+DCFG = SeqDataConfig(vocab=32, seq_len=64, period_min=8, period_max=24, distinct=True)
+
+
+def test_distinct_bases_have_no_repeats_within_a_period():
+    tokens, period = sample_tokens(DCFG, 32, gen())
+    for b in range(32):
+        p = int(period[b])
+        assert tokens[b, :p].unique().numel() == p
+        assert torch.equal(tokens[b, p:], tokens[b, : DCFG.seq_len - p])
+    with pytest.raises(AssertionError):
+        SeqDataConfig(vocab=16, seq_len=64, period_min=8, period_max=24, distinct=True)   # period_max > vocab
+    with pytest.raises(AssertionError):
+        SeqDataConfig(vocab=32, seq_len=64, period_min=8, period_max=24, distinct=True, markov_alpha=0.1)
+
+
+def test_shuffled_control_keeps_the_base_and_permutes_every_later_segment():
+    tokens, period = sample_tokens(DCFG, 32, gen())
+    ctrl = shuffled_control(tokens, period, gen(5))
+    assert ctrl.shape == tokens.shape
+    differs = 0
+    for b in range(32):
+        p = int(period[b])
+        base = tokens[b, :p]
+        assert torch.equal(ctrl[b, :p], base)                                  # segment 0 untouched
+        for s in range(p, DCFG.seq_len, p):
+            seg, ref = ctrl[b, s:s + p], tokens[b, s:s + p]
+            if len(seg) == p:
+                assert sorted(seg.tolist()) == sorted(base.tolist())           # a permutation of the base
+            differs += int(not torch.equal(seg, ref))
+    assert differs > 0
+
+
+def test_shuffled_control_matches_the_context_count_profile_at_every_repeated_position():
+    """The exactness property: target count and the multiset of context counts are identical in both sequences."""
+    tokens, period = sample_tokens(DCFG, 16, gen())
+    ctrl = shuffled_control(tokens, period, gen(1))
+    ind, _ = position_masks(period, DCFG.seq_len)
+    for b in range(16):
+        for j in torch.nonzero(ind[b])[:, 0].tolist():                         # predicting index j + 1
+            ca = torch.bincount(tokens[b, : j + 1], minlength=DCFG.vocab)
+            cc = torch.bincount(ctrl[b, : j + 1], minlength=DCFG.vocab)
+            assert ca[tokens[b, j + 1]] == cc[ctrl[b, j + 1]]
+            assert sorted(ca.tolist()) == sorted(cc.tolist())
+
+
+def test_paired_batch_layout_and_paired_gap_arithmetic():
+    pb = paired_batch(DCFG, 8, gen())
+    assert pb["tokens"].shape == (16, DCFG.seq_len) and pb["n"] == 8
+    assert torch.equal(pb["period"][:8], pb["period"][8:])
+    losses = torch.zeros(16, DCFG.seq_len - 1, dtype=torch.float64)
+    losses[8:] = 2.0
+    losses[:8] = 0.5
+    assert paired_gap(losses, pb["period"], 8) == pytest.approx(1.5)
