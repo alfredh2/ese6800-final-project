@@ -5,6 +5,8 @@ A text directory (made by scripts/tokenize_text.py) holds
   counts.npy           training-token count per token id
   meta.json            tokenizer, vocab, eot id, sizes, and `probe_tokens`: the token pool that induction probes are
                        drawn from (mid-frequency tokens; Olsson et al. 2022 exclude the most and least common ones)
+A compact-vocabulary directory (scripts/compact_vocab.py) remaps such a corpus onto its most frequent tokens plus UNK
+(cheaper unembedding); its meta.json also records `unk` and `kept` (new id -> original tokenizer id).
 Training batches are random windows of seq_len tokens from train.npy (windows cross story boundaries, as in ordinary
 LM training). The text evaluation batch is a fixed set of windows from val.npy that each start at a story start, so
 every token's position within its story is known (for the Olsson-style ICL score on text).
@@ -28,12 +30,30 @@ def encode_stories(texts, encode_batch, eot):
     return arr.astype(np.uint16)
 
 
-def probe_pool(counts, top_exclude=100, min_count=100, exclude=()):
+def probe_pool(counts, top_exclude=100, min_count=100, exclude=(), max_rank=0):
     """Token ids for induction probes: tokens seen at least `min_count` times, minus the `top_exclude` most frequent
-    ones and any id in `exclude` (e.g. the end-of-text token). Sorted ascending."""
+    ones and any id in `exclude` (e.g. the end-of-text token); with max_rank > 0 only tokens among the `max_rank` most
+    frequent (rare tokens have under-trained embeddings, which understates a real induction circuit). Sorted ascending."""
     counts = np.asarray(counts)
-    drop = set(np.argsort(-counts, kind="stable")[:top_exclude].tolist()) | {int(e) for e in exclude}
-    return [int(t) for t in np.nonzero(counts >= min_count)[0] if int(t) not in drop]
+    order = np.argsort(-counts, kind="stable")
+    drop = set(order[:top_exclude].tolist()) | {int(e) for e in exclude}
+    keep = set(order[:max_rank].tolist()) if max_rank > 0 else None
+    return [int(t) for t in np.nonzero(counts >= min_count)[0]
+            if int(t) not in drop and (keep is None or int(t) in keep)]
+
+
+def compact_vocab(counts, vocab, eot):
+    """Map a tokenized corpus onto a smaller vocabulary: the vocab - 2 most frequent tokens (other than `eot`) get
+    ids 0.. in frequency order, every other token becomes UNK = vocab - 2, and `eot` becomes vocab - 1.
+    Returns (table, kept): table[old_id] = new id (uint16, covers every old id), kept[new_id] = old id."""
+    counts = np.asarray(counts).copy()
+    assert vocab >= 3 and vocab <= 2 ** 16
+    counts[eot] = -1
+    kept = np.argsort(-counts, kind="stable")[:vocab - 2]
+    table = np.full(len(counts), vocab - 2, dtype=np.uint16)
+    table[kept] = np.arange(len(kept), dtype=np.uint16)
+    table[eot] = vocab - 1
+    return table, kept
 
 
 def story_starts(arr, eot):
@@ -86,3 +106,29 @@ def text_eval_batch(cfg, n, generator, device="cpu"):
     pick = np.sort(starts[torch.randperm(len(starts), generator=generator)[:n].numpy()])
     tok = windows(val, pick.tolist(), L)
     return dict(tokens=tok.to(device), docpos=doc_positions(tok, eot).to(device), eot=eot)
+
+
+def text_repeat_batch(cfg, n, generator, device="cpu", seg_len=0):
+    """In-distribution induction probe (repeated real text, as in Olsson et al. 2022). n real validation segments B of
+    seg_len tokens (default probe_len // 2; no end-of-text inside), each shown after an end-of-text token and
+    (a) a different real segment A  -> [eot, A, B]   "fresh": B not seen before
+    (b) a token-shuffled copy of B  -> [eot, pi(B), B]   same tokens seen before, order destroyed
+    (c) B itself                    -> [eot, B, B]   exact repeat
+    The second-half targets are identical in all three, so loss differences isolate context effects:
+    fresh - shuffled = unigram copying (a count-based copier gains exactly this), shuffled - repeat = induction (order).
+    dict(tokens [3n, 2 seg_len + 1] (fresh rows, then shuffled, then repeat), n, seg_len)."""
+    d = load_text(cfg.text_dir)
+    val, eot = d["val"], d["meta"]["eot"]
+    P = seg_len or cfg.probe_len // 2
+    assert 2 * P + 1 <= cfg.seq_len, (P, cfg.seq_len)
+    c = np.concatenate([[0], np.cumsum(np.asarray(val) == eot)])
+    starts = np.arange(len(val) - P + 1)
+    valid = starts[c[starts + P] == c[starts]]
+    assert len(valid) >= 2 * n, "validation stream too short for the repeat probe"
+    pick = valid[torch.randint(0, len(valid), (2 * n,), generator=generator).numpy()]
+    A, B = windows(val, pick[:n].tolist(), P), windows(val, pick[n:].tolist(), P)
+    perm = torch.stack([torch.randperm(P, generator=generator) for _ in range(n)])
+    shuf = torch.gather(B, 1, perm)
+    e = torch.full((n, 1), eot, dtype=torch.long)
+    tok = torch.cat([torch.cat([e, A, B], 1), torch.cat([e, shuf, B], 1), torch.cat([e, B, B], 1)])
+    return dict(tokens=tok.to(device), n=n, seg_len=P)

@@ -8,12 +8,12 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.analysis.text import text_progress
+from src.analysis.text import text_progress, text_repeat_progress
 from src.seq_data import SeqDataConfig, lm_losses, paired_batch, sample_tokens, sample_train_batch
 from src.seq_model import SeqModelConfig, build_seq_model
 from src.seq_train import load_seq_config, train_seq
-from src.text_data import (doc_positions, encode_stories, load_text, probe_pool, sample_text_windows, story_starts,
-                           text_eval_batch)
+from src.text_data import (compact_vocab, doc_positions, encode_stories, load_text, probe_pool, sample_text_windows,
+                           story_starts, text_eval_batch, text_repeat_batch)
 
 V, EOT = 300, 299
 
@@ -61,6 +61,15 @@ def test_probe_pool_drops_frequent_rare_and_excluded_tokens():
     counts = np.array([1000, 500, 50, 50, 2, 200, 0])
     assert probe_pool(counts, top_exclude=2, min_count=10) == [2, 3, 5]
     assert probe_pool(counts, top_exclude=0, min_count=10, exclude=[0]) == [1, 2, 3, 5]
+    assert probe_pool(counts, top_exclude=1, min_count=10, max_rank=3) == [1, 5]      # ranks 1-2 of 0,1,5,2,3,...
+
+
+def test_compact_vocab_keeps_the_most_frequent_tokens_in_rank_order():
+    counts = np.array([5, 100, 0, 40, 7, 1000, 60])           # eot = 5 (most frequent; never kept as ordinary)
+    table, kept = compact_vocab(counts, vocab=5, eot=5)
+    assert kept.tolist() == [1, 6, 3]                        # ids 0, 1, 2 in frequency order
+    assert table.tolist() == [3, 0, 3, 2, 3, 4, 1]           # UNK = 3, eot -> 4
+    assert table.dtype == np.uint16
 
 
 def test_story_starts_and_doc_positions():
@@ -154,3 +163,88 @@ def test_text_mode_checks_vocab_and_disallows_mixtures(corpus, tmp_path):
         run(corpus, tmp_path / "bad", 10, "data.vocab=301")
     with pytest.raises(AssertionError):
         tcfg(corpus, lookup_frac=0.5)
+
+
+def test_compact_vocab_script_remaps_a_corpus_that_trains(corpus, tmp_path):
+    import subprocess
+    out = tmp_path / "small"
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "compact_vocab.py")
+    subprocess.run([sys.executable, script, "--src", corpus, "--out", str(out), "--vocab", "64", "--top-exclude", "2",
+                    "--max-rank", "40", "--min-count", "1"], check=True, capture_output=True)
+    meta = json.load(open(out / "meta.json"))
+    old, new = np.load(os.path.join(corpus, "train.npy")), np.load(out / "train.npy")
+    assert meta["vocab"] == 64 and meta["eot"] == 63 and meta["unk"] == 62 and len(new) == len(old)
+    kept = np.array(meta["kept"])
+    known = new < 62
+    assert (kept[new[known]] == old[known]).all() and ((new == 63) == (old == EOT)).all()
+    assert set(meta["probe_tokens"]) <= set(range(2, 40)) and 62 not in meta["probe_tokens"]
+    cfg = load_seq_config(None, TINY + [f"data.text_dir={out}", "data.vocab=64", f"train.run_dir={tmp_path / 'r'}",
+                                        "train.steps=20", "model.layer_norm=true", "train.amp=true"])
+    _, rows, _ = train_seq(cfg)
+    assert rows[-1]["text_loss"] < rows[0]["text_loss"]
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="mixed precision needs CUDA")
+def test_amp_training_learns_and_resumes_exactly(corpus, tmp_path):
+    extra = ("train.device=cuda", "train.amp=true", "model.layer_norm=true")
+    run(corpus, tmp_path / "full", 40, *extra)
+    run(corpus, tmp_path / "split", 20, *extra)
+    run(corpus, tmp_path / "split", 40, *extra, resume=True)
+    ck = torch.load(tmp_path / "full" / "checkpoints" / "step_0000040.pt", map_location="cpu")
+    assert "scaler" in ck
+    rd = lambda d: [json.loads(l) for l in open(d / "metrics.jsonl")]
+    a, b = rd(tmp_path / "full"), rd(tmp_path / "split")
+    assert a[-1]["text_loss"] < a[0]["text_loss"]
+    for ra, rb in zip(a, b):
+        assert ra["text_loss"] == pytest.approx(rb["text_loss"], rel=1e-4)
+
+
+def test_repeat_batch_shows_the_same_segment_after_fresh_shuffled_and_exact_contexts(corpus):
+    cfg = tcfg(corpus)
+    b = text_repeat_batch(cfg, 10, gen(2))
+    t, n, P = b["tokens"], b["n"], b["seg_len"]
+    assert P == 16 and t.shape == (30, 33) and (t[:, 0] == EOT).all()
+    fresh, shuf, rep = t[:n], t[n:2 * n], t[2 * n:]
+    B = rep[:, P + 1:]
+    assert torch.equal(fresh[:, P + 1:], B) and torch.equal(shuf[:, P + 1:], B) and torch.equal(rep[:, 1:P + 1], B)
+    assert (torch.sort(shuf[:, 1:P + 1]).values == torch.sort(B).values).all()       # same tokens, new order
+    assert not (fresh[:, 1:P + 1] == B).all(1).any()
+    assert not (t[:, 1:] == EOT).any()                                                # segments lie inside stories
+    assert torch.equal(t, text_repeat_batch(cfg, 10, gen(2))["tokens"])
+
+
+def planted_corpus(tmp_path):
+    """Stories over tokens 0..6 (end-of-text = 7) for the planted 8-token induction model of test_induction."""
+    rng = np.random.default_rng(1)
+    arr = np.concatenate([np.append(rng.integers(0, 7, 30), 7) for _ in range(200)]).astype(np.uint16)
+    d = tmp_path / "planted"
+    d.mkdir()
+    for split in ("train", "val"):
+        np.save(d / f"{split}.npy", arr)
+    np.save(d / "counts.npy", np.bincount(arr, minlength=8))
+    json.dump(dict(tokenizer="synthetic", vocab=8, eot=7, probe_tokens=list(range(7))), open(d / "meta.json", "w"))
+    return str(d)
+
+
+def test_repeat_probe_credits_a_planted_induction_circuit_and_not_a_count_copier(tmp_path):
+    from tests.test_induction import planted_model
+    cfg = SeqDataConfig(vocab=8, seq_len=12, probe_len=10, period_min=2, period_max=4, text_dir=planted_corpus(tmp_path))
+    b = text_repeat_batch(cfg, 64, gen(0))
+    m = planted_model()
+    r = text_repeat_progress(m, b)
+    assert r["text_rep_ind_gap"] > 1 and r["text_rep_loss_repeat"] < r["text_rep_loss_shuffled"]
+    assert r["text_rep_prev_scores"][0][0] > 0.9 and r["text_rep_max_prev_l0"] > 0.9
+    assert r["text_rep_ind_scores"][1][0] > 0.4 and r["text_rep_ind_scores"][1][1] < 0.2
+    with torch.no_grad():
+        m.blocks[0].W_O[0].zero_()          # no previous-token head: L1H0 copies every earlier token uniformly
+    c = text_repeat_progress(m, b)
+    assert abs(c["text_rep_ind_gap"]) < 1e-4          # order-blind copying earns no induction credit
+    assert c["text_rep_copy_gap"] != 0
+
+
+def test_text_runs_log_the_repeat_probe(corpus, tmp_path):
+    _, rows, _ = run(corpus, tmp_path / "rp", 10)
+    for k in ("text_rep_ind_gap", "text_rep_copy_gap", "text_rep_max_ind_l1plus", "text_rep_ind_scores"):
+        assert k in rows[-1]
+    _, rows, _ = run(corpus, tmp_path / "off", 10, "train.text_rep_size=0")
+    assert "text_rep_ind_gap" not in rows[-1]

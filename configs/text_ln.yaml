@@ -1,0 +1,31 @@
+# Accelerated natural-language student: text_student.yaml plus pre-LayerNorm, an 8,192-token vocabulary (GPT-2 BPE
+# remapped onto its most frequent TinyStories tokens + UNK; 99.8% coverage), fp16 mixed precision and a 3x learning rate.
+# The baseline (no LayerNorm) formed no previous-token head in layer 0 by 20k steps: its token-embedding norms grew
+# ~3.8x against ~1.4x for the positional embeddings.
+# Make the corpus first: python scripts/compact_vocab.py --src results/text/tinystories --out results/text/ts8k --vocab 8192
+data:
+  text_dir: results/text/ts8k
+  vocab: 8192
+  seq_len: 512
+  probe_len: 128          # probes: repeated random tokens of frequency ranks 50-2000
+  period_min: 16
+  period_max: 48
+  distinct: true
+model: {d_model: 256, n_heads: 8, n_layers: 2, attn_only: true, init_seed: 0, layer_norm: true}
+train:
+  steps: 100000           # x 32 x 512 = ~1.6B tokens (~55 ms/step on a Quadro RTX 6000, vs 266 for the baseline)
+  batch_size: 32
+  lr: 3.0e-3
+  weight_decay: 0.01
+  betas: [0.9, 0.99]
+  warmup_steps: 1000
+  eval_every: 100
+  eval_size: 32
+  text_eval_size: 16
+  ckpt_every: 500
+  ckpt_log_points: 20
+  ckpt_opt_every: 2500
+  float64_loss: false
+  amp: true
+  loss: ce
+  run_dir: results/text/ln_8k

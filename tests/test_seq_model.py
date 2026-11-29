@@ -122,3 +122,28 @@ def test_flops_match_the_analytic_formula_including_all_position_unembedding():
     assert seq_forward_flops(m, 1) == 2 * per_block + unembed
     mlp = model(attn_only=False, d_mlp=64)
     assert seq_forward_flops(mlp, 1) == 2 * (per_block + 2 * 2 * P * d * 64) + unembed
+
+
+def test_layer_norm_shares_other_weights_and_stays_causal():
+    plain, ln = model(), model(layer_norm=True)
+    sp, sl = plain.state_dict(), ln.state_dict()
+    assert set(sp) < set(sl) and all(torch.equal(sp[k], sl[k]) for k in sp)       # LN consumes no random numbers
+    assert any("ln1" in k for k in sl) and any("ln_final" in k for k in sl)
+    x = tokens()
+    assert not torch.allclose(plain(x), ln(x))
+    y = x.clone()
+    y[:, 20:] = (y[:, 20:] + 1) % VOCAB
+    torch.testing.assert_close(ln(x)[:, :20], ln(y)[:, :20])
+    with_mlp = model(layer_norm=True, attn_only=False, d_mlp=64)
+    assert any("ln2" in k for k in with_mlp.state_dict())
+
+
+def test_layer_norm_output_is_invariant_to_rescaling_the_embeddings():
+    m = model(layer_norm=True)
+    x = tokens()
+    before = m(x)
+    with torch.no_grad():
+        m.W_E.mul_(5.0); m.W_pos.mul_(5.0)
+        for b in m.blocks:
+            b.W_O.mul_(5.0)            # keep the residual stream uniformly scaled
+    torch.testing.assert_close(m(x), before, rtol=0, atol=3e-3)    # up to LayerNorm eps

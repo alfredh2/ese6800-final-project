@@ -2,7 +2,11 @@
 
 Conventions and parameter names follow `src/model.py` (no LayerNorm, no biases, untied embed/unembed,
 learned positional embeddings, per-head W_Q/W_K/W_V/W_O, activation cache with the same keys), so the
-Phase 2 analysis tooling transfers. Three differences are required for sequence modelling:
+Phase 2 analysis tooling transfers. `layer_norm=True` adds pre-LayerNorm (before every attention / MLP sublayer
+and before the unembedding, as in Olsson et al. 2022 and GPT-2); without it, token-embedding norms grow with
+training on natural text and drown the positional signal a previous-token head needs. The LayerNorm modules
+consume no random numbers, so the other weights are identical with and without it for a given init_seed.
+Three differences are required for sequence modelling:
   * logits at **every** position, not only the last;
   * `attn_only`: no MLP at all -- the minimal setting in which induction heads were isolated (layer 0
     forms a previous-token head, layer 1 composes with it to match on token identity);
@@ -27,12 +31,15 @@ class SeqModelConfig:
     n_layers: int = 2     # >= 2: induction composes a previous-token head with a matching head
     attn_only: bool = True
     init_seed: int = 0
+    layer_norm: bool = False   # pre-LayerNorm before each sublayer and the unembedding
 
 
 class SeqBlock(nn.Module):
-    def __init__(self, d_model, n_heads, d_mlp, attn_only=True):
+    def __init__(self, d_model, n_heads, d_mlp, attn_only=True, layer_norm=False):
         super().__init__()
         assert d_model % n_heads == 0
+        self.ln1 = nn.LayerNorm(d_model) if layer_norm else nn.Identity()
+        self.ln2 = nn.LayerNorm(d_model) if layer_norm and not attn_only else nn.Identity()
         self.n_heads, self.d_head, self.attn_only = n_heads, d_model // n_heads, attn_only
         s = 1 / math.sqrt(d_model)
         self.W_Q = nn.Parameter(torch.randn(n_heads, d_model, self.d_head) * s)
@@ -47,9 +54,10 @@ class SeqBlock(nn.Module):
     def forward(self, x, cache=None, z_hook=None):
         """z_hook: optional callable z -> z on the per-head attention outputs z [B, heads, P, d_head], applied
         before W_O (zero / mean ablation, activation patching). The cache records the post-hook z."""
-        q = torch.einsum("bpd,hde->bhpe", x, self.W_Q)
-        k = torch.einsum("bpd,hde->bhpe", x, self.W_K)
-        v = torch.einsum("bpd,hde->bhpe", x, self.W_V)
+        h = self.ln1(x)
+        q = torch.einsum("bpd,hde->bhpe", h, self.W_Q)
+        k = torch.einsum("bpd,hde->bhpe", h, self.W_K)
+        v = torch.einsum("bpd,hde->bhpe", h, self.W_V)
         scores = q @ k.transpose(-1, -2) / math.sqrt(self.d_head)
         P = x.shape[1]
         mask = torch.triu(torch.ones(P, P, dtype=torch.bool, device=x.device), 1)
@@ -63,7 +71,7 @@ class SeqBlock(nn.Module):
             cache.update(q=q, k=k, v=v, scores=scores, pattern=pattern, z=z, attn_out=attn_out, resid_mid=resid_mid)
         if self.attn_only:
             return resid_mid
-        pre = resid_mid @ self.W_in
+        pre = self.ln2(resid_mid) @ self.W_in
         post = F.relu(pre)
         mlp_out = post @ self.W_out
         if cache is not None:
@@ -72,12 +80,14 @@ class SeqBlock(nn.Module):
 
 
 class SeqTransformer(nn.Module):
-    def __init__(self, vocab, seq_len, d_model=128, n_heads=4, d_mlp=0, n_layers=2, attn_only=True):
+    def __init__(self, vocab, seq_len, d_model=128, n_heads=4, d_mlp=0, n_layers=2, attn_only=True,
+                 layer_norm=False):
         super().__init__()
         self.vocab, self.seq_len, self.attn_only = vocab, seq_len, attn_only
         self.W_E = nn.Parameter(torch.randn(vocab, d_model) / math.sqrt(d_model))
         self.W_pos = nn.Parameter(torch.randn(seq_len, d_model) / math.sqrt(d_model))
-        self.blocks = nn.ModuleList(SeqBlock(d_model, n_heads, d_mlp, attn_only) for _ in range(n_layers))
+        self.blocks = nn.ModuleList(SeqBlock(d_model, n_heads, d_mlp, attn_only, layer_norm) for _ in range(n_layers))
+        self.ln_final = nn.LayerNorm(d_model) if layer_norm else nn.Identity()
         self.W_U = nn.Parameter(torch.randn(d_model, vocab) / math.sqrt(d_model))
 
     def forward(self, tokens, return_cache=False, z_hook=None):
@@ -91,7 +101,7 @@ class SeqTransformer(nn.Module):
             x = blk(x, bc, None if z_hook is None else (lambda z, i=i: z_hook(i, z)))
             if return_cache:
                 cache.update({f"blocks.{i}.{k}": v for k, v in bc.items()})
-        logits = x @ self.W_U
+        logits = self.ln_final(x) @ self.W_U
         if return_cache:
             cache["resid_final"] = x
             return logits, cache
@@ -104,7 +114,7 @@ def build_seq_model(model_cfg, vocab, seq_len):
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(model_cfg.init_seed)
         return SeqTransformer(vocab, seq_len, model_cfg.d_model, model_cfg.n_heads, model_cfg.d_mlp,
-                              model_cfg.n_layers, model_cfg.attn_only)
+                              model_cfg.n_layers, model_cfg.attn_only, model_cfg.layer_norm)
 
 
 def seq_forward_flops(model, n_sequences, seq_len=None):

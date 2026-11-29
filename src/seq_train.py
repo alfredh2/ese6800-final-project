@@ -26,7 +26,7 @@ import yaml
 
 from .analysis.induction import induction_milestones, induction_progress
 from .analysis.lookup import lookup_milestones, lookup_progress
-from .analysis.text import text_progress
+from .analysis.text import text_progress, text_repeat_progress
 from .checkpointing import env_info, log_spaced_steps
 from .losses import ce_loss, kd_loss
 from .seq_data import SeqDataConfig, lookup_batch, paired_batch, sample_train_batch, transition_matrix
@@ -51,7 +51,10 @@ class SeqTrainConfig:
     ckpt_opt_every: int = 500   # checkpoints at multiples of this (and the last) also store optimizer + scheduler (resumable)
     n_train_sequences: int = 0  # 0 = fresh data every step (text mode: must be 0; the corpus is the data)
     text_eval_size: int = 16    # text mode: number of validation windows in the text evaluation batch
+    text_rep_size: int = 32     # text mode: segments in the repeated-text induction probe (0 = off)
     float64_loss: bool = True   # float64 training loss (repo default); set False for large vocabularies (memory)
+    amp: bool = False           # CUDA only: fp16 autocast for the training forward/backward with a GradScaler (loss in
+                                # float32; evaluation stays float32). fp16 rather than bf16: Turing GPUs lack bf16
     loss: str = "ce"            # "ce" or "kd"
     kd_alpha: float = 0.5
     kd_temperature: float = 2.0
@@ -229,8 +232,12 @@ def train_seq(cfg, resume=False):
 
     opt = torch.optim.AdamW(model.parameters(), lr=tc.lr, weight_decay=tc.weight_decay, betas=tc.betas)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc.warmup_steps) if tc.warmup_steps else 1.0)
+    amp = tc.amp and device == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
     if payload is not None:
         opt.load_state_dict(payload["optimizer"])
+        if amp and "scaler" in payload:
+            scaler.load_state_dict(payload["scaler"])
         if "scheduler" in payload:
             sched.load_state_dict(payload["scheduler"])
         else:                                         # checkpoints written before scheduler state was saved
@@ -249,13 +256,15 @@ def train_seq(cfg, resume=False):
         train_set = sample_train_batch(cfg.data, tc.n_train_sequences, data_gen, T=T)   # CPU; batches moved per step
     ev = eval_batch(cfg, device)
     ev_look = lookup_eval_batch(cfg, device) if cfg.data.mixture else None
-    ev_text = None
+    ev_text, ev_rep = None, None
     if cfg.data.text:
-        from .text_data import load_text, text_eval_batch
+        from .text_data import load_text, text_eval_batch, text_repeat_batch
         meta = load_text(cfg.data.text_dir)["meta"]
         assert cfg.data.vocab == meta["vocab"], f"data.vocab must equal the tokenizer vocab ({meta['vocab']})"
         assert tc.n_train_sequences == 0, "text mode samples windows from the corpus"
         ev_text = text_eval_batch(cfg.data, tc.text_eval_size, torch.Generator().manual_seed(tc.eval_seed + 2), device)
+        if tc.text_rep_size > 0:
+            ev_rep = text_repeat_batch(cfg.data, tc.text_rep_size, torch.Generator().manual_seed(tc.eval_seed + 3), device)
 
     B = tc.batch_size
     cost = dict(loss=tc.loss, n_params=n_params, student_flops_per_step=3 * seq_forward_flops(model, B),
@@ -301,6 +310,8 @@ def train_seq(cfg, resume=False):
         payload = {"step": step, "model": model.state_dict()}
         if full:
             payload.update(optimizer=opt.state_dict(), scheduler=sched.state_dict())
+            if amp:
+                payload["scaler"] = scaler.state_dict()
         torch.save(payload, os.path.join(d, f"step_{step:07d}.pt"))
         with open(os.path.join(d, f"step_{step:07d}.json"), "w") as f:
             json.dump({"step": step, "config_hash": cfg.hash(), "seed": tc.seed, "resumable": full}, f)
@@ -312,6 +323,8 @@ def train_seq(cfg, resume=False):
             r.update(lookup_progress(model, ev_look))
         if ev_text is not None:
             r.update(text_progress(model, ev_text, cfg.data))
+        if ev_rep is not None:
+            r.update(text_repeat_progress(model, ev_rep))
         model.train()
         r = dict(step=step, train_loss=train_loss, elapsed_s=elapsed, train_flops=step * flops_per_step
                  + cost["teacher_oneoff_flops"], lr=opt.param_groups[0]["lr"], **r)
@@ -331,21 +344,23 @@ def train_seq(cfg, resume=False):
         else:
             idx = torch.randint(0, len(train_set), (B,), generator=idx_gen)
             x = train_set[idx].to(device)
-        logits = model(x)
-        s2, y = _flat(logits, x)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+            logits = model(x)
+            if teacher is not None and teacher_logits is None:
+                with torch.no_grad():
+                    tl = teacher(x)
+        s2, y = _flat(logits.float(), x)
         if teacher is None:
             loss = ce_loss(s2, y, tc.float64_loss)
         else:
             if teacher_logits is not None:
                 tl = teacher_logits[idx].to(device)
-            else:
-                with torch.no_grad():
-                    tl = teacher(x)
-            loss, _, _ = kd_loss(s2, _flat(tl, x)[0], y, tc.kd_alpha, tc.kd_temperature, float64=tc.float64_loss,
-                                 teacher_temperature=tc.kd_teacher_temperature or None)
+            loss, _, _ = kd_loss(s2, _flat(tl.float(), x)[0], y, tc.kd_alpha, tc.kd_temperature,
+                                 float64=tc.float64_loss, teacher_temperature=tc.kd_teacher_temperature or None)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
-        opt.step()
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
         sched.step()
         sync(); elapsed += time.perf_counter() - t0
         if step % tc.eval_every == 0 or step in ckpts or step == tc.steps:
