@@ -23,7 +23,8 @@ def cfg(d, steps, *extra):
     return load_seq_config(None, TINY + [f"train.run_dir={d}", f"train.steps={steps}", *extra])
 
 
-@pytest.mark.parametrize("extra", [(), ("train.n_train_sequences=40",), ("train.warmup_steps=25",)])
+@pytest.mark.parametrize("extra", [(), ("train.n_train_sequences=40",), ("train.warmup_steps=25",),
+                                   ("train.lr_decay=cosine", "train.decay_start=35")])   # decay starts after the split
 def test_resumed_run_matches_an_uninterrupted_run(tmp_path, extra):
     train_seq(cfg(tmp_path / "full", 50, *extra))
     train_seq(cfg(tmp_path / "split", 30, *extra))
@@ -85,3 +86,15 @@ def test_fork_branches_a_run_without_touching_the_source(tmp_path):
     assert info["forked_from"] == {"run": str(src), "step": 20}
     with pytest.raises(AssertionError):
         fork_run(str(src), str(tmp_path / "x"), 10)                   # step 10 has no optimizer state
+
+
+@pytest.mark.parametrize("kind", ["cosine", "linear"])
+def test_fork_with_decay_anneals_from_the_fork_step(tmp_path, kind):
+    train_seq(cfg(tmp_path / "src", 40, "train.lr=0.01"))
+    fork_run(str(tmp_path / "src"), str(tmp_path / "dec"), 20)
+    _, rows, _ = train_seq(cfg(tmp_path / "dec", 60, "train.lr=0.01", f"train.lr_decay={kind}", "train.decay_start=20",
+                               "train.min_lr_frac=0.1"), resume=True)
+    lr = {r["step"]: r["lr"] for r in rows}
+    assert lr[20] == pytest.approx(0.01) and lr[60] == pytest.approx(0.001)
+    assert lr[40] == pytest.approx(0.0055)                     # halfway: cosine and linear agree at the midpoint
+    assert all(lr[a] >= lr[b] for a, b in zip(range(20, 60, 10), range(30, 61, 10)))

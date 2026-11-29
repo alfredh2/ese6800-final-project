@@ -108,6 +108,16 @@ def text_eval_batch(cfg, n, generator, device="cpu"):
     return dict(tokens=tok.to(device), docpos=doc_positions(tok, eot).to(device), eot=eot)
 
 
+def remap_tokens(arr, meta, src_eot):
+    """Map original-tokenizer ids onto a compact vocabulary described by its meta.json (`kept`, `unk`, `eot`), e.g. an
+    extra validation stream that was not part of the compaction."""
+    kept = np.asarray(meta["kept"])
+    table = np.full(int(max(int(np.max(arr)), int(kept.max()), int(src_eot))) + 1, meta["unk"], dtype=np.uint16)
+    table[kept] = np.arange(len(kept), dtype=np.uint16)
+    table[src_eot] = meta["eot"]
+    return table[np.asarray(arr)]
+
+
 def text_repeat_batch(cfg, n, generator, device="cpu", seg_len=0):
     """In-distribution induction probe (repeated real text, as in Olsson et al. 2022). n real validation segments B of
     seg_len tokens (default probe_len // 2; no end-of-text inside), each shown after an end-of-text token and

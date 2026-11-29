@@ -3,7 +3,7 @@ Usage: python scripts/watch_seq_runs.py RUN_DIR [RUN_DIR ...] [--reference RUN_D
   --reference  a finished run (e.g. the noise control) whose induction gap at the same step is shown alongside
   --every      refresh every N seconds until all runs reach their budget (default: print once)
 Columns: gap = paired induction gap (nats; the noise control passes 2 at ~step 1,900); ref = the reference run's gap
-at the same step; solved = lookup score (1 = optimal); prevL0 = summed previous-token score of the layer-0 heads on
+at the same step; solved = lookup score (1 = optimal); prevL0 sum / max = summed (0..n_heads) and best (0..1) previous-token score of the layer-0 heads on
 induction sequences; lag L0/L1 = best lag-head score per layer on lookup sequences; indL1 = best induction score."""
 import argparse
 import json
@@ -42,7 +42,7 @@ def line(run, ref_rows):
     text = (f"text loss {r['text_loss']:5.2f}  text ICL {r['text_icl']:+5.2f} | " if "text_loss" in r else "")
     return (f"{os.path.basename(run):<18} {r['step']:>6}/{budget:<6} {rate:5.0f}/min  ETA {eta:5.1f} min | {text}"
             f"gap {r['gap']:5.2f}  ref {fmt(ref['gap'] if ref else None)} | solved {fmt(r.get('lookup_solved'))} | "
-            f"prevL0 {sum(r['prev_token_scores'][0]):4.2f}  lag L0/L1 {fmt(max(lag[0]) if lag else None)}/"
+            f"prevL0 sum {sum(r['prev_token_scores'][0]):4.2f} max {max(r['prev_token_scores'][0]):4.2f}  lag L0/L1 {fmt(max(lag[0]) if lag else None)}/"
             f"{fmt(max(lag[1]) if lag else None)}  indL1 {r['max_induction_l1plus']:4.2f}")
 
 

@@ -41,6 +41,9 @@ class SeqTrainConfig:
     weight_decay: float = 0.01
     betas: tuple = (0.9, 0.99)
     warmup_steps: int = 0
+    lr_decay: str = "none"      # "none" | "cosine" | "linear": from decay_start, anneal to min_lr_frac * lr at `steps`
+    decay_start: int = 0
+    min_lr_frac: float = 0.1
     seed: int = 0
     data_seed: int = 0          # training stream; identical across a supervised / KD pair
     eval_seed: int = 12345      # fixed paired evaluation batch, never used for training
@@ -192,6 +195,23 @@ def fork_run(src, dst, step):
         json.dump(info, f, indent=2)
 
 
+def lr_factor(tc, s):
+    """Learning-rate multiplier after s optimizer steps: linear warmup, then constant, or (lr_decay) annealed from
+    decay_start to min_lr_frac at tc.steps. A run forked or resumed with a decay set decays from wherever it resumes
+    (e.g. fork a constant-lr run at step k with decay_start=k)."""
+    import math
+    f = min(1.0, (s + 1) / tc.warmup_steps) if tc.warmup_steps else 1.0
+    if tc.lr_decay != "none" and s >= tc.decay_start:
+        t = min(1.0, (s - tc.decay_start) / max(1, tc.steps - tc.decay_start))
+        if tc.lr_decay == "cosine":
+            f *= tc.min_lr_frac + (1 - tc.min_lr_frac) * 0.5 * (1 + math.cos(math.pi * t))
+        elif tc.lr_decay == "linear":
+            f *= 1 - (1 - tc.min_lr_frac) * t
+        else:
+            raise ValueError(tc.lr_decay)
+    return f
+
+
 def train_seq(cfg, resume=False):
     """Train (or, with resume=True, continue `cfg.train.run_dir` from its latest resumable checkpoint up to
     cfg.train.steps). A resumed run reloads model, optimizer and scheduler state and replays the training-data
@@ -231,7 +251,7 @@ def train_seq(cfg, resume=False):
         json.dump(info, f, indent=2)
 
     opt = torch.optim.AdamW(model.parameters(), lr=tc.lr, weight_decay=tc.weight_decay, betas=tc.betas)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc.warmup_steps) if tc.warmup_steps else 1.0)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_factor(tc, s))
     amp = tc.amp and device == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     if payload is not None:

@@ -1,6 +1,7 @@
 """Plot natural-language (text-mode) runs from their online metrics, against training tokens on a linear axis (as in
 Olsson et al. 2022). Works while runs are still training.
-Usage: python scripts/plot_text_progress.py OUT.png RUN_DIR [RUN_DIR ...]      (the first run gets per-head detail)
+Usage: python scripts/plot_text_progress.py OUT.png RUN_DIR [RUN_DIR ...] [--xmax BILLIONS]
+  (the first run gets per-head detail; --xmax limits the x-axis, e.g. to compare a young run with an older one)
 Panels: text loss; text ICL score (story position, late minus early; negative = in-context learning); paired probe
 gap (repeated random tokens vs shuffled control); per-head layer-0 previous-token scores; per-head layer-1 induction
 scores; probe loss on aligned repeats vs the shuffled control (first run). If RUN_DIR/text_repeat.jsonl exists
@@ -19,10 +20,12 @@ COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]     # fixed categorical or
 INK, MUTED = "#2b2b2b", "#8a8a85"
 
 
-def load(run):
+def load(run, xmax=None):
     rows = [json.loads(l) for l in open(os.path.join(run, "metrics.jsonl"))]
     tc = json.load(open(os.path.join(run, "run_info.json")))["config"]
     tok_per_step = tc["train"]["batch_size"] * tc["data"]["seq_len"]
+    if xmax:
+        rows = [r for r in rows if r["step"] * tok_per_step / 1e9 <= xmax]
     return rows, [r["step"] * tok_per_step / 1e9 for r in rows], tc
 
 
@@ -35,16 +38,22 @@ def rep_rows(run, rows):
 
 def label(run, tc):
     m = tc["model"]
-    return (f"{os.path.basename(run.rstrip('/'))} (vocab {tc['data']['vocab']}, "
+    return (f"{os.path.basename(run.rstrip('/'))} (d{m['d_model']}, vocab {tc['data']['vocab']}, "
             f"{'LN' if m.get('layer_norm') else 'no LN'}, lr {tc['train']['lr']:g})")
 
 
 if __name__ == "__main__":
-    out, runs = sys.argv[1], sys.argv[2:]
+    args = sys.argv[1:]
+    xmax = None
+    if "--xmax" in args:
+        k = args.index("--xmax")
+        xmax = float(args[k + 1])
+        args = args[:k] + args[k + 2:]
+    out, runs = args[0], args[1:]
     fig, ax = plt.subplots(3, 3, figsize=(17, 13.5))
     ax = ax.ravel()
     for i, run in enumerate(runs):
-        rows, x, tc = load(run)
+        rows, x, tc = load(run, xmax)
         c, name = COLORS[i], label(run, tc)
         ax[0].plot(x, [r["text_loss"] for r in rows], color=c, lw=2, label=name)
         ax[1].plot(x, [r["text_icl"] for r in rows], color=c, lw=2, label=name)
@@ -62,8 +71,10 @@ if __name__ == "__main__":
             ax[3].plot(x, [r["max_prev_token_l0"] for r in rows], color=c, lw=2, label=f"{name}: best head")
             ax[4].plot(x, [r["max_induction_l1plus"] for r in rows], color=c, lw=2, label=f"{name}: best head")
         rp = rep_rows(run, rows)
+        tps = tc["train"]["batch_size"] * tc["data"]["seq_len"]
+        if xmax:
+            rp = [r for r in rp if r["step"] * tps / 1e9 <= xmax]
         if rp:
-            tps = tc["train"]["batch_size"] * tc["data"]["seq_len"]
             xr = [r["step"] * tps / 1e9 for r in rp]
             ax[6].plot(xr, [r["text_rep_ind_gap"] for r in rp], color=c, lw=2, label=f"{name}: induction (order)")
             ax[6].plot(xr, [r["text_rep_copy_gap"] for r in rp], color=c, lw=1.2, ls="--", label=f"{name}: copy (tokens)")

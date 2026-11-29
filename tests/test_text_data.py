@@ -12,7 +12,8 @@ from src.analysis.text import text_progress, text_repeat_progress
 from src.seq_data import SeqDataConfig, lm_losses, paired_batch, sample_tokens, sample_train_batch
 from src.seq_model import SeqModelConfig, build_seq_model
 from src.seq_train import load_seq_config, train_seq
-from src.text_data import (compact_vocab, doc_positions, encode_stories, load_text, probe_pool, sample_text_windows,
+from src.text_data import (compact_vocab, doc_positions, encode_stories, load_text, probe_pool, remap_tokens,
+                           sample_text_windows,
                            story_starts, text_eval_batch, text_repeat_batch)
 
 V, EOT = 300, 299
@@ -248,3 +249,34 @@ def test_text_runs_log_the_repeat_probe(corpus, tmp_path):
         assert k in rows[-1]
     _, rows, _ = run(corpus, tmp_path / "off", 10, "train.text_rep_size=0")
     assert "text_rep_ind_gap" not in rows[-1]
+
+
+def test_mix_text_concatenates_corpora_and_keeps_the_chosen_validation(corpus, tmp_path):
+    import subprocess
+    other = tmp_path / "other"
+    other.mkdir()
+    rng = np.random.default_rng(7)
+    arr = np.concatenate([np.append(rng.integers(0, 50, 40), EOT) for _ in range(30)]).astype(np.uint16)
+    np.save(other / "train.npy", arr)
+    np.save(other / "val.npy", arr[:200])
+    json.dump(dict(tokenizer="synthetic", vocab=V, eot=EOT, probe_tokens=[]), open(other / "meta.json", "w"))
+    out = tmp_path / "mix"
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "mix_text.py")
+    subprocess.run([sys.executable, script, "--out", str(out), "--dirs", corpus, str(other), "--max-tokens", "0", "300"],
+                   check=True, capture_output=True)
+    a, m = np.load(os.path.join(corpus, "train.npy")), np.load(out / "train.npy")
+    assert np.array_equal(m[:len(a)], a)
+    tail = m[len(a):]
+    assert len(tail) <= 300 and tail[-1] == EOT and np.array_equal(tail, arr[:len(tail)])      # cut at a story end
+    assert np.array_equal(np.load(out / "val.npy"), np.load(os.path.join(corpus, "val.npy")))
+    assert (out / "val_other.npy").exists()
+    meta = json.load(open(out / "meta.json"))
+    assert abs(sum(meta["token_shares"].values()) - 1) < 1e-9 and meta["n_train_tokens"] == len(m)
+
+
+def test_remap_tokens_matches_compact_vocab():
+    counts = np.array([5, 100, 0, 40, 7, 1000, 60])
+    table, kept = compact_vocab(counts, vocab=5, eot=5)
+    meta = dict(kept=kept.tolist(), unk=3, eot=4)
+    arr = np.array([0, 1, 2, 3, 4, 5, 6, 1], dtype=np.uint16)
+    assert remap_tokens(arr, meta, src_eot=5).tolist() == table[arr].tolist()

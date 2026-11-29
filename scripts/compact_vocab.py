@@ -33,6 +33,8 @@ if __name__ == "__main__":
         np.save(os.path.join(a.out, f"{split}.npy"), out)
         if split == "train":
             new_counts = np.bincount(out, minlength=a.vocab)
+    for extra in sorted(f for f in os.listdir(a.src) if f.startswith("val_") and f.endswith(".npy")):
+        np.save(os.path.join(a.out, extra), table[np.load(os.path.join(a.src, extra))])   # e.g. val_web.npy (mix_text)
     unk, eot = a.vocab - 2, a.vocab - 1
     pool = probe_pool(new_counts, a.top_exclude, a.min_count, exclude=[unk, eot], max_rank=a.max_rank)
     np.save(os.path.join(a.out, "counts.npy"), new_counts)
