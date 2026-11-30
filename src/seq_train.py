@@ -67,6 +67,18 @@ class SeqTrainConfig:
     threads: int = 0            # torch.set_num_threads when > 0
     run_dir: str = "results/seq/run"
     init_path: str = ""         # load initial weights from here (created if missing)
+    # priority data schedule (text mode): while active, the first round(priority_frac * batch_size) windows of every
+    # batch are replaced by windows drawn uniformly from the top `priority_top` fraction of the windows scored in
+    # priority_file (scripts/score_windows.py; ranked by priority_key, e.g. a teacher circuit's usage B). The normal
+    # stream is still drawn in full, so after the schedule ends the data are exactly those of the unscheduled run.
+    # It ends at the first evaluation where priority_stop_metric >= priority_stop_value, or after priority_until steps.
+    priority_file: str = ""
+    priority_key: str = "B"
+    priority_top: float = 0.1
+    priority_frac: float = 0.5
+    priority_until: int = 0     # hard cap (steps); 0 = no cap
+    priority_stop_metric: str = ""
+    priority_stop_value: float = 0.0
 
 
 @dataclass
@@ -296,7 +308,11 @@ def train_seq(cfg, resume=False):
         for p in teacher.parameters():
             p.requires_grad_(False)
         assert tcfg.data == cfg.data, "teacher and student must be trained on the same data distribution"
-        cost["teacher_train_flops"] = json.load(open(os.path.join(tc.teacher_dir, "summary.json")))["cost"]["student_train_flops"]
+        tsum = os.path.join(tc.teacher_dir, "summary.json")
+        if os.path.exists(tsum):
+            cost["teacher_train_flops"] = json.load(open(tsum))["cost"]["student_train_flops"]
+        else:                                                       # teacher run stopped early: its logged FLOPs
+            cost["teacher_train_flops"] = [json.loads(l) for l in open(os.path.join(tc.teacher_dir, "metrics.jsonl"))][-1]["train_flops"]
         if train_set is not None:                                   # cache once
             sync(); t0 = time.perf_counter()
             with torch.no_grad():
@@ -307,6 +323,21 @@ def train_seq(cfg, resume=False):
                         teacher_oneoff_s=time.perf_counter() - t0)
         else:                                                       # live teacher on every batch
             cost["teacher_flops_per_step"] = seq_forward_flops(teacher, B)
+    prio_pool, prio_n, prio_active = None, 0, False
+    if tc.priority_file:
+        assert cfg.data.text, "priority schedules sample corpus windows (text mode)"
+        import numpy as np
+        from .text_data import windows as text_windows
+        pz = np.load(tc.priority_file)
+        score = pz[tc.priority_key]
+        keep = score >= np.quantile(score, 1 - tc.priority_top)
+        prio_pool = pz["offsets"][keep].astype(np.int64)
+        prio_n = int(round(tc.priority_frac * tc.batch_size))
+        prio_active = prio_n > 0
+        cost["priority_oneoff_flops"] = float(pz["flops"]) if "flops" in pz else 0.0
+        cost["teacher_oneoff_flops"] += cost["priority_oneoff_flops"]
+        cost["priority_pool"] = int(keep.sum())
+        train_arr = load_text(cfg.data.text_dir)["train"]
     idx_gen = torch.Generator().manual_seed(tc.data_seed + 1)
     ckpts = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     flops_per_step = cost["student_flops_per_step"] + cost["teacher_flops_per_step"]
@@ -315,6 +346,8 @@ def train_seq(cfg, resume=False):
     if resume:
         rows = [r for r in map(json.loads, open(log_path)) if r["step"] <= start]
         elapsed = rows[-1]["elapsed_s"]
+        if prio_pool is not None:
+            prio_active = rows[-1].get("priority_active", prio_active)
         for _ in range(start):                        # replay the data stream up to the resume step
             if train_set is None:
                 sample_train_batch(cfg.data, B, data_gen, T=T)
@@ -337,6 +370,7 @@ def train_seq(cfg, resume=False):
             json.dump({"step": step, "config_hash": cfg.hash(), "seed": tc.seed, "resumable": full}, f)
 
     def evaluate(step, train_loss):
+        nonlocal prio_active
         model.eval()
         r = induction_progress(model, ev)
         if ev_look is not None:
@@ -348,6 +382,12 @@ def train_seq(cfg, resume=False):
         model.train()
         r = dict(step=step, train_loss=train_loss, elapsed_s=elapsed, train_flops=step * flops_per_step
                  + cost["teacher_oneoff_flops"], lr=opt.param_groups[0]["lr"], **r)
+        if prio_pool is not None:
+            if prio_active and ((tc.priority_stop_metric and r.get(tc.priority_stop_metric, float("-inf"))
+                                 >= tc.priority_stop_value) or (tc.priority_until and step >= tc.priority_until)):
+                prio_active = False
+                cost["priority_end_step"] = step
+            r["priority_active"] = prio_active
         rows.append(r)
         with open(log_path, "a") as f:
             f.write(json.dumps(r) + "\n")
@@ -361,6 +401,10 @@ def train_seq(cfg, resume=False):
         if train_set is None:
             x = sample_train_batch(cfg.data, B, data_gen, device, T=T)
             idx = None
+            if prio_active:                           # stateless per-step draw: resumes need no replay
+                g = torch.Generator().manual_seed(tc.data_seed * 1_000_003 + step)
+                pick = prio_pool[torch.randint(0, len(prio_pool), (prio_n,), generator=g).numpy()]
+                x[:prio_n] = text_windows(train_arr, pick.tolist(), cfg.data.seq_len).to(device)
         else:
             idx = torch.randint(0, len(train_set), (B,), generator=idx_gen)
             x = train_set[idx].to(device)

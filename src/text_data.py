@@ -128,9 +128,13 @@ def text_repeat_batch(cfg, n, generator, device="cpu", seg_len=0):
     fresh - shuffled = unigram copying (a count-based copier gains exactly this), shuffled - repeat = induction (order).
     dict(tokens [3n, 2 seg_len + 1] (fresh rows, then shuffled, then repeat), n, seg_len)."""
     d = load_text(cfg.text_dir)
-    val, eot = d["val"], d["meta"]["eot"]
     P = seg_len or cfg.probe_len // 2
     assert 2 * P + 1 <= cfg.seq_len, (P, cfg.seq_len)
+    return repeat_segments(d["val"], d["meta"]["eot"], n, P, generator, device)
+
+
+def repeat_segments(val, eot, n, P, generator, device="cpu"):
+    """text_repeat_batch on any token stream (e.g. a transfer corpus), with segment length P."""
     c = np.concatenate([[0], np.cumsum(np.asarray(val) == eot)])
     starts = np.arange(len(val) - P + 1)
     valid = starts[c[starts + P] == c[starts]]

@@ -280,3 +280,52 @@ def test_remap_tokens_matches_compact_vocab():
     meta = dict(kept=kept.tolist(), unk=3, eot=4)
     arr = np.array([0, 1, 2, 3, 4, 5, 6, 1], dtype=np.uint16)
     assert remap_tokens(arr, meta, src_eot=5).tolist() == table[arr].tolist()
+
+
+def priority_file(corpus, tmp_path, n=40, seed=0):
+    arr = load_text(corpus)["train"]
+    rng = np.random.default_rng(seed)
+    offsets = rng.integers(0, len(arr) - 64 + 1, n)
+    path = tmp_path / "prio.npz"
+    np.savez(path, offsets=offsets, B=np.arange(n, dtype=np.float32), loss=np.zeros(n, np.float32), flops=123.0)
+    return str(path), offsets
+
+
+def test_priority_schedule_stops_on_a_metric_or_cap_and_charges_its_flops(corpus, tmp_path):
+    pf, _ = priority_file(corpus, tmp_path)
+    _, rows, s = run(corpus, tmp_path / "m", 40, f"train.priority_file={pf}", "train.priority_stop_metric=step",
+                     "train.priority_stop_value=20")
+    act = {r["step"]: r["priority_active"] for r in rows}
+    assert act[10] and not act[20] and not act[40] and s["cost"]["priority_end_step"] == 20
+    assert s["cost"]["priority_oneoff_flops"] == 123.0 and rows[0]["train_flops"] == 123.0
+    _, rows, s = run(corpus, tmp_path / "c", 40, f"train.priority_file={pf}", "train.priority_until=30")
+    assert [r["priority_active"] for r in rows if r["step"] in (20, 30)] == [True, False]
+
+
+def test_priority_schedule_changes_training_only_while_active_and_resumes_exactly(corpus, tmp_path):
+    pf, _ = priority_file(corpus, tmp_path)
+    base = run(corpus, tmp_path / "base", 30)[1]
+    off = run(corpus, tmp_path / "off", 30, f"train.priority_file={pf}", "train.priority_frac=0")[1]
+    assert [r["text_loss"] for r in base] == [r["text_loss"] for r in off]          # frac 0: identical run
+    on = run(corpus, tmp_path / "on", 30, f"train.priority_file={pf}", "train.priority_frac=1.0")[1]
+    assert on[-1]["text_loss"] != base[-1]["text_loss"]
+    extra = (f"train.priority_file={pf}", "train.priority_stop_metric=step", "train.priority_stop_value=30")
+    run(corpus, tmp_path / "full", 40, *extra)
+    run(corpus, tmp_path / "split", 20, *extra)
+    run(corpus, tmp_path / "split", 40, *extra, resume=True)
+    rd = lambda d: [json.loads(l) for l in open(d / "metrics.jsonl")]
+    for ra, rb in zip(rd(tmp_path / "full"), rd(tmp_path / "split")):
+        assert ra["text_loss"] == pytest.approx(rb["text_loss"], rel=1e-6) and ra["priority_active"] == rb["priority_active"]
+
+
+def test_priority_windows_come_from_the_top_of_the_pool(corpus, tmp_path, monkeypatch):
+    import src.seq_train as st
+    pf, offsets = priority_file(corpus, tmp_path)
+    seen = []
+    real = st._flat
+    monkeypatch.setattr(st, "_flat", lambda logits, x: (seen.append(x.detach().cpu().clone()), real(logits, x))[1])
+    run(corpus, tmp_path / "spy", 5, f"train.priority_file={pf}", "train.priority_top=0.25", "train.priority_frac=0.5")
+    arr = load_text(corpus)["train"]
+    top = {tuple(np.asarray(arr[o:o + 64]).astype(int).tolist()) for o in offsets[np.arange(40) >= 30]}
+    for x in seen:
+        assert all(tuple(row.tolist()) in top for row in x[:4])                     # 0.5 * batch 8
