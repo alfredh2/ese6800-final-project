@@ -72,7 +72,7 @@ ax.set_xticks(range(len(items))); ax.set_xticklabels([n for _, n, _ in items], f
 fl = R["key_l100"]["mean_flops"] / R["std_T8"]["mean_flops"] - 1; wc = R["key_l100"]["mean_wallclock_s"] / R["std_T8"]["mean_wallclock_s"] - 1
 ax.set_ylim(0, 4.8)
 ax.text(0.5, 0.94, f"Key-frequency alignment vs tuned KD:  {fl:+.0%} student FLOPs, {wc:+.0%} wall-clock", transform=ax.transAxes, ha="center", fontsize=13, bbox=dict(boxstyle="round", fc="#fff3cd", ec="#d62728"))
-ax.set_title("Frequency-guided KD (5-pair pilot)", fontsize=16)
+ax.set_title("Frequency-guided KD", fontsize=16)
 save(fig, "fig4_frequency_guided_pilot")
 
 # ---------------------------------------------------------------- Fig 5: circuit-development timing
