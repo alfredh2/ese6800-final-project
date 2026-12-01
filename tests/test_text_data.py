@@ -282,11 +282,11 @@ def test_remap_tokens_matches_compact_vocab():
     assert remap_tokens(arr, meta, src_eot=5).tolist() == table[arr].tolist()
 
 
-def priority_file(corpus, tmp_path, n=40, seed=0):
+def priority_file(corpus, tmp_path, n=40, seed=0, name="prio.npz"):
     arr = load_text(corpus)["train"]
     rng = np.random.default_rng(seed)
     offsets = rng.integers(0, len(arr) - 64 + 1, n)
-    path = tmp_path / "prio.npz"
+    path = tmp_path / name
     np.savez(path, offsets=offsets, B=np.arange(n, dtype=np.float32), loss=np.zeros(n, np.float32), flops=123.0)
     return str(path), offsets
 
@@ -329,3 +329,82 @@ def test_priority_windows_come_from_the_top_of_the_pool(corpus, tmp_path, monkey
     top = {tuple(np.asarray(arr[o:o + 64]).astype(int).tolist()) for o in offsets[np.arange(40) >= 30]}
     for x in seen:
         assert all(tuple(row.tolist()) in top for row in x[:4])                     # 0.5 * batch 8
+
+
+def test_two_phase_schedule_switches_pools_and_resumes_exactly(corpus, tmp_path, monkeypatch):
+    import src.seq_train as st
+    p1, off1 = priority_file(corpus, tmp_path, seed=0, name="p1.npz")
+    p2, off2 = priority_file(corpus, tmp_path, seed=1, name="p2.npz")
+    seen = []
+    real = st._flat
+    monkeypatch.setattr(st, "_flat", lambda logits, x: (seen.append(x.detach().cpu().clone()), real(logits, x))[1])
+    two = (f"train.priority_file={p1}", f"train.priority_file2={p2}", "train.priority_switch_until=10",
+           "train.priority_top=0.25", "train.priority_frac=0.5")
+    _, rows, s = run(corpus, tmp_path / "spy", 20, *two)
+    assert {r["step"]: r["priority_phase"] for r in rows if r["step"] in (0, 10, 20)} == {0: 1, 10: 2, 20: 2}
+    assert s["cost"]["priority_switch_step"] == 10 and s["cost"]["priority_oneoff_flops"] == 246.0
+    arr = load_text(corpus)["train"]
+    top = lambda off: {tuple(np.asarray(arr[o:o + 64]).astype(int).tolist()) for o in off[np.arange(40) >= 30]}
+    t1, t2 = top(off1), top(off2)
+    assert len(seen) == 20
+    assert all(tuple(row.tolist()) in t1 for x in seen[:10] for row in x[:4])
+    assert all(tuple(row.tolist()) in t2 for x in seen[10:] for row in x[:4])
+    monkeypatch.setattr(st, "_flat", real)
+    run(corpus, tmp_path / "full", 30, *two)
+    run(corpus, tmp_path / "split", 20, *two)
+    run(corpus, tmp_path / "split", 30, *two, resume=True)
+    rd = lambda d: [json.loads(l) for l in open(d / "metrics.jsonl")]
+    for ra, rb in zip(rd(tmp_path / "full"), rd(tmp_path / "split")):
+        assert ra["text_loss"] == pytest.approx(rb["text_loss"], rel=1e-6) and ra["priority_phase"] == rb["priority_phase"]
+
+
+ONLINE = ("train.priority_online=behavior", "train.online_every=10", "train.online_candidates=16", "train.online_rep_size=4")
+
+
+def test_online_schedule_charges_its_flops_logs_m_and_stops(corpus, tmp_path):
+    base = run(corpus, tmp_path / "base", 30)[1]
+    off = run(corpus, tmp_path / "off", 30, *ONLINE, "train.priority_frac=0")[1]
+    assert [r["text_loss"] for r in base] == [r["text_loss"] for r in off]          # frac 0: identical run
+    _, rows, s = run(corpus, tmp_path / "on", 40, *ONLINE, "train.priority_stop_metric=step",
+                     "train.priority_stop_value=20")
+    act = {r["step"]: r["priority_active"] for r in rows}
+    assert act[10] and not act[20] and s["cost"]["priority_end_step"] == 20 and s["cost"]["priority_pool"] == 2
+    extra = {r["step"]: r["train_flops"] - rb["train_flops"] for r, rb in zip(rows, base)}
+    assert extra[0] == 0 and extra[10] > 0 and extra[20] > extra[10] and extra[30] == extra[20]   # 2 refreshes
+    assert isinstance(rows[-1]["online_M"], float) and rows[-1]["text_loss"] != base[-1]["text_loss"]
+
+
+def test_online_schedule_resumes_exactly(corpus, tmp_path):
+    extra = (*ONLINE, "train.priority_stop_metric=step", "train.priority_stop_value=30")
+    run(corpus, tmp_path / "full", 40, *extra)
+    run(corpus, tmp_path / "split", 20, *extra)
+    run(corpus, tmp_path / "split", 40, *extra, resume=True)
+    rd = lambda d: [json.loads(l) for l in open(d / "metrics.jsonl")]
+    for ra, rb in zip(rd(tmp_path / "full"), rd(tmp_path / "split")):
+        assert ra["text_loss"] == pytest.approx(rb["text_loss"], rel=1e-6) and ra["priority_active"] == rb["priority_active"]
+        assert ra["train_flops"] == pytest.approx(rb["train_flops"]) and ra["online_M"] == pytest.approx(rb["online_M"])
+
+
+def test_online_pool_is_the_top_of_the_candidates_by_formation_score(corpus, tmp_path, monkeypatch):
+    import src.analysis.attribution as at
+    import src.seq_train as st
+    # fake formation scores: a window's score is its first token, so the pool must hold the highest-first-token windows
+    monkeypatch.setattr(at, "formation_scores", lambda m, tok, d, chunk=4, amp=False: tok[:, :1].float().expand(-1, tok.shape[1] - 1))
+    real_refresh_cands = []
+    real_randint = torch.randint
+    def spy_randint(*a, **k):
+        out = real_randint(*a, **k)
+        if a and a[-1] == (16,):
+            real_refresh_cands.append(out.numpy().copy())
+        return out
+    monkeypatch.setattr(torch, "randint", spy_randint)
+    seen = []
+    real = st._flat
+    monkeypatch.setattr(st, "_flat", lambda logits, x: (seen.append(x.detach().cpu().clone()), real(logits, x))[1])
+    run(corpus, tmp_path / "spy", 5, *ONLINE, "train.priority_top=0.25", "train.priority_frac=0.5")
+    arr = load_text(corpus)["train"]
+    cand = real_refresh_cands[0]
+    first = np.asarray([arr[o] for o in cand]).astype(int)
+    top = {tuple(np.asarray(arr[o:o + 64]).astype(int).tolist()) for o in cand[np.argsort(-first, kind="stable")[:4]]}
+    for x in seen:
+        assert all(tuple(row.tolist()) in top for row in x[:4])                     # 0.5 * batch 8, pool 0.25 * 16

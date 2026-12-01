@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import time
+import numpy as np
 import torch
 import yaml
 
@@ -79,6 +80,26 @@ class SeqTrainConfig:
     priority_until: int = 0     # hard cap (steps); 0 = no cap
     priority_stop_metric: str = ""
     priority_stop_value: float = 0.0
+    # optional second phase of the file schedule: at the first evaluation where priority_switch_metric >=
+    # priority_switch_value (or at step priority_switch_until at the latest; 0 = no cap) the pool becomes the top
+    # priority_top of priority_file2 by priority_key2 ("" = priority_key). The stop rule above applies in both phases.
+    priority_file2: str = ""
+    priority_key2: str = ""
+    priority_switch_metric: str = ""
+    priority_switch_value: float = 0.0
+    priority_switch_until: int = 0
+    # online formation schedule (instead of priority_file): the pool is rebuilt from the student itself. Every
+    # online_every steps (at steps 1, 1 + online_every, ...) while the schedule is active: d = P grad M for the
+    # student's progress measure M = priority_online ("behavior": induction gain on online_rep_size repeated segments
+    # of training text, src/analysis/attribution.py) with P from the live Adam state; online_candidates fresh training
+    # windows are scored by A = -dloss/dtheta . d (forward-mode, mean over each window's targets) and the top
+    # priority_top of them become the pool. Same batch replacement and stop rule as the file schedule; the scoring
+    # FLOPs (counted as 3 forwards per candidate and fwd + bwd for M) and time are charged to the run.
+    priority_online: str = ""
+    online_every: int = 50
+    online_candidates: int = 1024
+    online_rep_size: int = 32
+    online_chunk: int = 8
 
 
 @dataclass
@@ -323,21 +344,58 @@ def train_seq(cfg, resume=False):
                         teacher_oneoff_s=time.perf_counter() - t0)
         else:                                                       # live teacher on every batch
             cost["teacher_flops_per_step"] = seq_forward_flops(teacher, B)
-    prio_pool, prio_n, prio_active = None, 0, False
+    prio_pool, prio_n, prio_active, prio_phase, prio_pool2 = None, 0, False, 1, None
+
+    def load_pool(path, key):
+        pz = np.load(path)
+        score = pz[key]
+        keep = score >= np.quantile(score, 1 - tc.priority_top)
+        return pz["offsets"][keep].astype(np.int64), (float(pz["flops"]) if "flops" in pz else 0.0)
+
     if tc.priority_file:
         assert cfg.data.text, "priority schedules sample corpus windows (text mode)"
-        import numpy as np
         from .text_data import windows as text_windows
-        pz = np.load(tc.priority_file)
-        score = pz[tc.priority_key]
-        keep = score >= np.quantile(score, 1 - tc.priority_top)
-        prio_pool = pz["offsets"][keep].astype(np.int64)
+        prio_pool, f1 = load_pool(tc.priority_file, tc.priority_key)
         prio_n = int(round(tc.priority_frac * tc.batch_size))
         prio_active = prio_n > 0
-        cost["priority_oneoff_flops"] = float(pz["flops"]) if "flops" in pz else 0.0
+        cost["priority_pool"] = len(prio_pool)
+        if tc.priority_file2:
+            prio_pool2, f2 = load_pool(tc.priority_file2, tc.priority_key2 or tc.priority_key)
+            cost["priority_pool2"] = len(prio_pool2)
+            f1 += f2
+        cost["priority_oneoff_flops"] = f1
         cost["teacher_oneoff_flops"] += cost["priority_oneoff_flops"]
-        cost["priority_pool"] = int(keep.sum())
         train_arr = load_text(cfg.data.text_dir)["train"]
+    online = dict(flops=0.0, M=None)
+    if tc.priority_online:
+        assert cfg.data.text and not tc.priority_file, "online schedules sample corpus windows (text mode)"
+        from .text_data import windows as text_windows
+        train_arr = load_text(cfg.data.text_dir)["train"]
+        prio_n = int(round(tc.priority_frac * tc.batch_size))
+        prio_active = prio_n > 0
+        cost["priority_pool"] = max(1, int(round(tc.priority_top * tc.online_candidates)))
+
+    def online_refresh(step):
+        """Rebuild the priority pool from the student's own formation scores (see SeqTrainConfig.priority_online)."""
+        from .analysis.attribution import adam_preconditioner, formation_direction, formation_scores
+        from .text_data import repeat_segments
+        eot, L, P = meta["eot"], cfg.data.seq_len, cfg.data.probe_len // 2
+        g = torch.Generator().manual_seed(tc.data_seed * 2_000_003 + step)
+        rep = repeat_segments(train_arr, eot, tc.online_rep_size, P, g, device)
+        off = torch.randint(0, len(train_arr) - L + 1, (tc.online_candidates,), generator=g).numpy()
+        pre = adam_preconditioner(model, opt.state_dict()) if opt.state else None
+        d, M = formation_direction(model, rep, tc.priority_online, None, pre)
+        tok = text_windows(train_arr, off.tolist(), L).to(device)
+        A = formation_scores(model, tok, d, chunk=tc.online_chunk, amp=amp)
+        ok = (tok[:, 1:] != eot).float()
+        win = ((A * ok).sum(1) / ok.sum(1).clamp_min(1)).cpu().numpy()
+        k = cost["priority_pool"]
+        model.zero_grad(set_to_none=True)
+        online["M"] = M
+        online["flops"] += (3 * seq_forward_flops(model, tc.online_candidates)
+                            + 3 * seq_forward_flops(model, 2 * tc.online_rep_size) * (2 * P + 1) / L)
+        return off[np.argsort(-win, kind="stable")[:k]].astype(np.int64)
+
     idx_gen = torch.Generator().manual_seed(tc.data_seed + 1)
     ckpts = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     flops_per_step = cost["student_flops_per_step"] + cost["teacher_flops_per_step"]
@@ -346,8 +404,13 @@ def train_seq(cfg, resume=False):
     if resume:
         rows = [r for r in map(json.loads, open(log_path)) if r["step"] <= start]
         elapsed = rows[-1]["elapsed_s"]
-        if prio_pool is not None:
+        if prio_pool is not None or tc.priority_online:
             prio_active = rows[-1].get("priority_active", prio_active)
+        if prio_pool2 is not None and rows[-1].get("priority_phase", 1) == 2:
+            prio_phase, prio_pool = 2, prio_pool2
+        if tc.priority_online:                       # pools are rebuilt at steps 1 + k * online_every: exact resume
+            assert not prio_active or start % tc.online_every == 0, (start, tc.online_every)
+            online["flops"] = rows[-1]["train_flops"] - start * flops_per_step - cost["teacher_oneoff_flops"]
         for _ in range(start):                        # replay the data stream up to the resume step
             if train_set is None:
                 sample_train_batch(cfg.data, B, data_gen, T=T)
@@ -370,7 +433,7 @@ def train_seq(cfg, resume=False):
             json.dump({"step": step, "config_hash": cfg.hash(), "seed": tc.seed, "resumable": full}, f)
 
     def evaluate(step, train_loss):
-        nonlocal prio_active
+        nonlocal prio_active, prio_phase, prio_pool
         model.eval()
         r = induction_progress(model, ev)
         if ev_look is not None:
@@ -381,8 +444,17 @@ def train_seq(cfg, resume=False):
             r.update(text_repeat_progress(model, ev_rep))
         model.train()
         r = dict(step=step, train_loss=train_loss, elapsed_s=elapsed, train_flops=step * flops_per_step
-                 + cost["teacher_oneoff_flops"], lr=opt.param_groups[0]["lr"], **r)
-        if prio_pool is not None:
+                 + cost["teacher_oneoff_flops"] + online["flops"], lr=opt.param_groups[0]["lr"], **r)
+        if tc.priority_online:
+            r["online_M"] = online["M"]
+        if prio_pool2 is not None:
+            if prio_active and prio_phase == 1 and (
+                    (tc.priority_switch_metric and r.get(tc.priority_switch_metric, float("-inf"))
+                     >= tc.priority_switch_value) or (tc.priority_switch_until and step >= tc.priority_switch_until)):
+                prio_phase, prio_pool = 2, prio_pool2
+                cost["priority_switch_step"] = step
+            r["priority_phase"] = prio_phase
+        if prio_pool is not None or tc.priority_online:
             if prio_active and ((tc.priority_stop_metric and r.get(tc.priority_stop_metric, float("-inf"))
                                  >= tc.priority_stop_value) or (tc.priority_until and step >= tc.priority_until)):
                 prio_active = False
@@ -402,6 +474,8 @@ def train_seq(cfg, resume=False):
             x = sample_train_batch(cfg.data, B, data_gen, device, T=T)
             idx = None
             if prio_active:                           # stateless per-step draw: resumes need no replay
+                if tc.priority_online and (step - 1) % tc.online_every == 0:
+                    prio_pool = online_refresh(step)
                 g = torch.Generator().manual_seed(tc.data_seed * 1_000_003 + step)
                 pick = prio_pool[torch.randint(0, len(prio_pool), (prio_n,), generator=g).numpy()]
                 x[:prio_n] = text_windows(train_arr, pick.tolist(), cfg.data.seq_len).to(device)

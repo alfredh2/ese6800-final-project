@@ -5,7 +5,7 @@ Usage: python scripts/compare_students.py ce=results/text/stu_ce,results/text/st
 For every run and threshold, the first evaluation at which the metric reaches it:
   step, tokens, FLOPs  = the logged train_flops, which already include a live KD teacher and the one-off FLOPs
                          (cost.teacher_oneoff_flops, e.g. the teacher's window scoring for a priority schedule)
-  time (min)           = wall-clock elapsed_s (training + evaluation, same eval schedule in every arm) + one-off
+  time (min)           = wall-clock elapsed_s (training steps only; evaluation excluded) + one-off
                          seconds (the priority file's "seconds", or --oneoff-s FILE=SECONDS for files written before
                          that key existed)
 Arms print the mean over their runs (and min-max when there are several). Runs that never reach a threshold count as

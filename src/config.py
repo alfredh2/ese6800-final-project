@@ -50,6 +50,15 @@ class TrainConfig:
     freq_aux_path: str = ""  # if set: torch file with a FreqAux (src/freq_loss.py) for the training rows; needs freq_lambda > 0
     freq_lambda: float = 0.0  # weight of the teacher-frequency alignment loss added to the KD loss (0 = off)
     teacher_logits_path: str = ""  # if set (loss == "kd"): frozen target logits for the training rows, loaded instead of running the teacher
+    # Non-key logit penalty (src/nonkey.py; full-batch KD only): loss += nonkey_lambda * L_nonkey(key set) once switched on.
+    nonkey_lambda: float = 0.0  # 0 = off
+    nonkey_trigger: str = "dominance"  # "dominance": own key-frequency dominance >= nonkey_threshold; "step": at nonkey_switch_step
+    nonkey_threshold: float = 0.9  # dominance threshold (protocol 'dominate' = 0.90)
+    nonkey_sustain: int = 1  # consecutive checks at/above the threshold before switching on
+    nonkey_check_every: int = 25  # dominance check interval in steps (training cost, counted in train_flops)
+    nonkey_switch_step: int = 0  # trigger "step": switch on at this step (0 = from the start)
+    nonkey_keys: str = "own"  # key set of the penalty: "own" (student's own set at the switch, then frozen) or "teacher"
+    log_dominance: bool = False  # log the student's own key set size and dominance at every evaluation (eval cost, not charged)
 
 
 @dataclass

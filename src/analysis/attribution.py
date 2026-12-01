@@ -104,14 +104,28 @@ def formation_direction(model, batch, kind, head=None, precond=None):
     return {k: v.detach() for k, v in d.items()}, float(M.detach())
 
 
-def formation_scores(model, tokens, direction, chunk=4):
-    """A per token [N, L-1] = -(dloss_t/dtheta . direction), via one forward-mode pass per chunk of windows."""
+_AMP_JVP_OK = [True]   # cleared (with a warning) if fp16 autocast forward mode fails on this torch build
+
+
+def formation_scores(model, tokens, direction, chunk=4, amp=False):
+    """A per token [N, L-1] = -(dloss_t/dtheta . direction), via one forward-mode pass per chunk of windows.
+    amp: run the passes in CUDA fp16 autocast (the tangent is propagated exactly, so there is no finite-difference
+    cancellation); falls back to float32 if forward mode fails under autocast."""
     params = {k: v.detach() for k, v in model.named_parameters()}
     tangents = {k: direction[k].to(v.dtype) for k, v in params.items()}
     out = []
     for i in range(0, len(tokens), chunk):
         x = tokens[i:i + chunk]
         f = lambda p: _token_ce(functional_call(model, p, (x,)), x)
-        _, dl = jvp(f, (params,), (tangents,))
-        out.append(-dl.detach())
+        use_amp = amp and _AMP_JVP_OK[0]
+        try:
+            with torch.autocast("cuda", dtype=torch.float16, enabled=use_amp):
+                _, dl = jvp(f, (params,), (tangents,))
+        except RuntimeError as e:
+            if not use_amp or isinstance(e, torch.OutOfMemoryError):
+                raise
+            print(f"formation_scores: fp16 forward mode failed ({str(e)[:120]}); using float32", flush=True)
+            _AMP_JVP_OK[0] = False
+            _, dl = jvp(f, (params,), (tangents,))
+        out.append(-dl.detach().float())
     return torch.cat(out)
