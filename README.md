@@ -68,12 +68,14 @@ gitignored; small summaries and figures are tracked under `docs/`.
     .venv/bin/python scripts/run_ladder.py && .venv/bin/python scripts/bench_ladder.py && .venv/bin/python scripts/analyze_ladder.py
     .venv/bin/python scripts/run_ladder_dense.py --all && .venv/bin/python scripts/analyze_fast_students.py && .venv/bin/python scripts/analyze_fast_students.py --all && .venv/bin/python scripts/analyze_fast_students.py --summarize
     ./scripts/export_final_results.sh                                                # -> docs/final/
+    .venv/bin/python scripts/plot_report_figures.py                                  # -> docs/final/figures/*.png
     # Phase 3A steps 1-2 (audit, temperature study)
     .venv/bin/python scripts/audit_kd_pipelines.py && .venv/bin/python scripts/run_audit_repro.py && .venv/bin/python scripts/report_audit.py
     .venv/bin/python scripts/step2_prepare.py && .venv/bin/python scripts/run_phase3a_step2.py && .venv/bin/python scripts/analyze_phase3a_step2.py
 
 ## Documentation
 - Reports: [`PHASE1_SUMMARY.md`](PHASE1_SUMMARY.md) · [`docs/phase2/phase2_report.md`](docs/phase2/phase2_report.md) · [`docs/phase3a/pilot_report.md`](docs/phase3a/pilot_report.md) · [`docs/phase3a/step2_report.md`](docs/phase3a/step2_report.md) · [`docs/phase3a/audit/kd_pipeline_audit.md`](docs/phase3a/audit/kd_pipeline_audit.md) · [`docs/phase3e/frequency_kd_report.md`](docs/phase3e/frequency_kd_report.md) · [`docs/phase3d/feasibility_report.md`](docs/phase3d/feasibility_report.md) (exploratory: circuit-importance data selection)
+- Report figures (PNG, `python scripts/plot_report_figures.py`, drawn from tracked files only): [`docs/final/figures/`](docs/final/figures/) — Fourier identification and ablation, circuit transfer, training efficiency, frequency-guided pilot, circuit-development timing
 - Final evaluation: [`docs/final/ladder_summary.md`](docs/final/ladder_summary.md) (baseline ladder, accounting, per-pair steps in the JSON) · [`docs/final/mech_summary.md`](docs/final/mech_summary.md) (circuit analysis) · run logs and clean benchmark alongside
 - Protocols: [`docs/phase2/analysis_protocol.md`](docs/phase2/analysis_protocol.md) (frozen) · [`docs/phase3a/pilot_protocol.md`](docs/phase3a/pilot_protocol.md) (with dated amendments)
 - Supporting: [`docs/phase2/reference_methodology.md`](docs/phase2/reference_methodology.md) · [`docs/reference_setup.md`](docs/reference_setup.md) (comparison with the reference grokking setup) · [`docs/phase3a/target_diagnostics.md`](docs/phase3a/target_diagnostics.md) · tables and figures in `docs/phase1/`, `docs/phase2/`, `docs/phase3a/`
