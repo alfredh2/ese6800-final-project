@@ -4,6 +4,8 @@ Usage: python scripts/plot_students_report.py --out-dir results/text
   students_main.pdf   2x2 (students_main_mean.pdf: mean over seeds, seeds thin): best layer-1 prefix-matching score and validation text loss against training tokens and
                       compute (all seeds; compute = logged train_flops: student steps, a live KD teacher's forwards and
                       the one-off window scoring, not the teacher's own training)
+  students_main_full.pdf, students_main_mean_full.pdf (--full): the same with every panel over the full run and
+                      the x axes of each column aligned
   bsched_cheap.pdf    1x2: the same against compute for seed 0, with the schedule arms re-costed with a cheaper,
                       hypothetical scoring (same training curve, smaller one-off; estimated below)
 Cheaper scoring (estimate, assuming the pool it selects trains the student exactly as well as the post-hoc pool):
@@ -94,6 +96,8 @@ if __name__ == "__main__":
     ap.add_argument("--span", type=int, default=128)
     ap.add_argument("--tokens-per-step", type=int, default=32 * 512)
     ap.add_argument("--formation-steps", type=int, default=10000, help="x range of the prefix-matching panels")
+    ap.add_argument("--full", action="store_true", help="every panel over the full run, x axes aligned per column "
+                    "(writes students_main_full.pdf, students_main_mean_full.pdf)")
     ap.add_argument("--seed-lw", type=float, default=0.4, help="per-seed lines in students_main_mean")
     ap.add_argument("--seed-alpha", type=float, default=0.3)
     ap.add_argument("--seed-ls", default="solid", choices=["solid", "dotted"])
@@ -109,7 +113,8 @@ if __name__ == "__main__":
     # Figure 1: tokens and compute; every seed (students_main) or the mean over seeds drawn over thin per-seed lines
     # (students_main_mean; seeds of an arm share evaluation steps and FLOPs per step)
     xs = {"tokens": lambda r: r["step"] * a.tokens_per_step / 1e6, "flops": lambda r: r["flops"] / 1e15}
-    for mode, name in (("all", "students_main.pdf"), ("mean", "students_main_mean.pdf")):
+    sfx = "_full" if a.full else ""
+    for mode, name in (("all", f"students_main{sfx}.pdf"), ("mean", f"students_main_mean{sfx}.pdf")):
         fig, ax = plt.subplots(2, 2, figsize=(7.0, 4.9), gridspec_kw=dict(wspace=0.3, hspace=0.42))
         for i, y in enumerate(("pm", "loss")):
             for j, x in enumerate(("tokens", "flops")):
@@ -127,7 +132,9 @@ if __name__ == "__main__":
                                ls={"solid": "-", "dotted": (0, (1, 1.5))}[a.seed_ls])
                     g.plot(xs[x](rs[0]), v.mean(0), color=COLORS[k], lw=1.8, zorder=z + 2, label=LABELS[k])
                 finish(g, y, x)
-                if y == "pm":  # formation is early: the first --formation-steps of the slowest-per-step arm
+                if a.full:  # both rows of a column span the longest arm on that axis
+                    g.set_xlim(0, max(np.nanmax(xs[x](r)) for rs in runs.values() for r in rs))
+                elif y == "pm":  # formation is early: the first --formation-steps of the slowest-per-step arm
                     g.set_xlim(0, xs[x](runs["kdbsched"][0])[runs["kdbsched"][0]["step"] <= a.formation_steps][-1])
                 panel_label(g, "ABCD"[2 * i + j])
         ax[1, 0].legend(frameon=False, loc="upper right", fontsize=8, handlelength=1.6, labelspacing=0.3)
