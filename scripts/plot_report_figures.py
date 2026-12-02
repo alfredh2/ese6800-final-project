@@ -62,16 +62,23 @@ save(fig, "fig3_training_efficiency")
 
 # ---------------------------------------------------------------- Fig 4: frequency-guided pilot
 R = P["rows"]; pr = ["A:100", "A:104", "A:103", "B:102", "C:105"]
-items = [("std_T8", "KD T=8", C["T8"]), ("key_l100", "+ key\nfrequency", C["key"]), ("rand_l100", "+ random\nfrequency", C["rand"]), ("tonly_T16", "teacher-\nonly", C["tonly"])]
-fig, ax = plt.subplots(figsize=(9, 5.6))
-v = [R[k]["mean_flops"] / 1e12 for k, _, _ in items]
-ax.bar(range(len(items)), v, color=[c for *_, c in items])
+from matplotlib.patches import Patch
+items = [("supervised", "Standard\nCE", C["sup"], "Standard cross-entropy: train on labels only, no teacher (baseline)"),
+         ("std_T8", "KD\nT=8", C["T8"], "Tuned knowledge distillation: match the teacher's softened outputs (T=8) (baseline)"),
+         ("tonly_T16", "Teacher-only\nsoftening", C["tonly"], "Distillation with only the teacher softened (T=16) (baseline)"),
+         ("rand_l100", "KD + random\nfrequencies", C["rand"], "Tuned KD + extra loss on random frequencies (control)"),
+         ("key_l100", "KD + key\nfrequencies", C["key"], "OUR INTERVENTION: tuned KD + extra loss emphasizing the teacher's key Fourier frequencies")]
+fig, ax = plt.subplots(figsize=(11, 8))
+v = [R[k]["mean_flops"] / 1e12 for k, *_ in items]
+bars = ax.bar(range(len(items)), v, color=[c for _, _, c, _ in items], edgecolor=["k" if k == "key_l100" else "none" for k, *_ in items], linewidth=2.5)
+ax.set_yscale("log"); ax.set_ylim(0.8, 400)
 for i in range(len(items)):
-    ax.text(i, v[i] + .05, f"{v[i]:.2f}", ha="center", fontsize=14)
-ax.set_xticks(range(len(items))); ax.set_xticklabels([n for _, n, _ in items], fontsize=13.5); ax.set_ylabel("student FLOPs (x1e12)")
+    ax.text(i, v[i] * 1.12, f"{v[i]:.2f}", ha="center", fontsize=14, fontweight="bold" if items[i][0] == "key_l100" else None)
+ax.annotate("our intervention", xy=(4, v[4] * 1.6), xytext=(4, 28), ha="center", fontsize=14, color=C["key"], fontweight="bold", arrowprops=dict(arrowstyle="->", color=C["key"], lw=2))
+ax.set_xticks(range(len(items))); ax.set_xticklabels([n for _, n, _, _ in items], fontsize=13.5); ax.set_ylabel("student FLOPs to 95% accuracy (x1e12, log scale)")
 fl = R["key_l100"]["mean_flops"] / R["std_T8"]["mean_flops"] - 1; wc = R["key_l100"]["mean_wallclock_s"] / R["std_T8"]["mean_wallclock_s"] - 1
-ax.set_ylim(0, 4.8)
-ax.text(0.5, 0.94, f"Key-frequency alignment vs tuned KD:  {fl:+.0%} student FLOPs, {wc:+.0%} wall-clock", transform=ax.transAxes, ha="center", fontsize=13, bbox=dict(boxstyle="round", fc="#fff3cd", ec="#d62728"))
+ax.text(0.5, 0.97, f"Our intervention vs tuned KD:  {fl:+.0%} student FLOPs, {wc:+.0%} wall-clock (not better)", transform=ax.transAxes, ha="center", va="top", fontsize=13, bbox=dict(boxstyle="round", fc="#fff3cd", ec="#d62728"))
+ax.legend([Patch(fc=c, ec="k" if k == "key_l100" else "none", lw=2) for k, _, c, _ in items], [d for *_, d in items], loc="upper center", bbox_to_anchor=(0.5, -0.17), fontsize=12, frameon=False)
 ax.set_title("Frequency-guided KD", fontsize=16)
 save(fig, "fig4_frequency_guided_pilot")
 
