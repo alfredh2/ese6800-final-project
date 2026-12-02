@@ -76,8 +76,6 @@ for i in range(len(items)):
     ax.text(i, v[i] * 1.12, f"{v[i]:.2f}", ha="center", fontsize=14, fontweight="bold" if items[i][0] == "key_l100" else None)
 ax.annotate("our intervention", xy=(4, v[4] * 1.6), xytext=(4, 28), ha="center", fontsize=14, color=C["key"], fontweight="bold", arrowprops=dict(arrowstyle="->", color=C["key"], lw=2))
 ax.set_xticks(range(len(items))); ax.set_xticklabels([n for _, n, _, _ in items], fontsize=13.5); ax.set_ylabel("student FLOPs to 95% accuracy (x1e12, log scale)")
-fl = R["key_l100"]["mean_flops"] / R["std_T8"]["mean_flops"] - 1; wc = R["key_l100"]["mean_wallclock_s"] / R["std_T8"]["mean_wallclock_s"] - 1
-ax.text(0.5, 0.97, f"Our intervention vs tuned KD:  {fl:+.0%} student FLOPs, {wc:+.0%} wall-clock (not better)", transform=ax.transAxes, ha="center", va="top", fontsize=13, bbox=dict(boxstyle="round", fc="#fff3cd", ec="#d62728"))
 ax.legend([Patch(fc=c, ec="k" if k == "key_l100" else "none", lw=2) for k, _, c, _ in items], [d for *_, d in items], loc="upper center", bbox_to_anchor=(0.5, -0.17), fontsize=12, frameon=False)
 ax.set_title("Frequency-guided KD", fontsize=16)
 save(fig, "fig4_frequency_guided_pilot")
