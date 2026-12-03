@@ -114,11 +114,12 @@ def test_filter_flops_scales_with_frequencies():
     assert filter_flops(P, 8) == 2 * filter_flops(P, 4) > 0
 
 
-@pytest.mark.skipif(not os.path.exists("results/teacher/summary.json"), reason="needs the Phase 1 teacher run")
 def test_training_uses_precomputed_targets(tmp_path):
     from src.config import load_config
     from src.train import train
-    cfg = load_config("configs/student_kd.yaml", [f"train.run_dir={tmp_path}/r", f"train.init_path={tmp_path}/init.pt", "train.steps=3", "train.eval_every=1",
+    os.makedirs(tmp_path / "teacher", exist_ok=True)   # stand-in teacher run: only its recorded training cost is read
+    json.dump({"final": {"train_flops": 1.0}}, open(tmp_path / "teacher" / "summary.json", "w"))
+    cfg = load_config("configs/student_kd.yaml", [f"train.run_dir={tmp_path}/r", f"train.teacher_run_dir={tmp_path}/teacher", f"train.init_path={tmp_path}/init.pt", "train.steps=3", "train.eval_every=1",
                                                      "train.device=cpu", "train.ckpt_log_points=0", f"train.teacher_logits_path={tmp_path}/t.pt"])
     from src.data import build_dataset
     data, _ = build_dataset(cfg.data)

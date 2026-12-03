@@ -1,3 +1,4 @@
+import os
 import json
 import numpy as np
 import torch
@@ -95,7 +96,9 @@ def test_flops_formulas():
 def _tiny_run(tmp_path, name, extra):
     from src.config import load_config
     from src.train import train
-    return train(load_config("configs/student_kd.yaml", [f"train.run_dir={tmp_path}/{name}", f"train.init_path={tmp_path}/init.pt", "train.steps=40", "train.eval_every=20",
+    os.makedirs(f"{tmp_path}/teacher", exist_ok=True)   # stand-in teacher run: only its recorded training cost is read
+    json.dump({"final": {"train_flops": 1.0}}, open(f"{tmp_path}/teacher/summary.json", "w"))
+    return train(load_config("configs/student_kd.yaml", [f"train.run_dir={tmp_path}/{name}", f"train.teacher_run_dir={tmp_path}/teacher", f"train.init_path={tmp_path}/init.pt", "train.steps=40", "train.eval_every=20",
                                                         "train.device=cpu", "train.ckpt_log_points=0", "train.ckpt_every=0", "train.kd_temperature=8", f"train.teacher_logits_path={tmp_path}/t.pt",
                                                         "model.d_model=16", "model.d_mlp=32", *extra]))
 
