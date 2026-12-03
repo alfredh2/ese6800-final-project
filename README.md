@@ -4,10 +4,21 @@
 **Question:** how does knowledge distillation (KD) affect the development and transfer of generalizable computational circuits, and can that
 understanding yield one intervention that makes training more compute-efficient?
 
-**Scope:** synthetic modular addition `(a + b) mod 113` only (the Nanda et al. 2023 grokking setup). One-layer transformers without LayerNorm or
-biases: teachers d_model 128 / d_mlp 512, students 64 / 256, 4 heads. Full-batch AdamW (lr 1e-3, weight decay 1.0), 30/10/60 train/val/test split,
-up to 30,000 steps, single RTX 5090. Linguistic tasks, multiple intervention families and progressive distillation are out of scope for the core
-project (possible future work). Setup differences from the reference are in [`docs/reference_setup.md`](docs/reference_setup.md).
+**Two experimental settings** (final report: Hellwig and Hofmann, "Interpretability-accelerated knowledge distillation", ESE 6800):
+1. **Modular addition** (tables below). Fourier circuits in one-layer transformers; KD transfers teacher frequencies; softened-target KD is much faster; a key-frequency auxiliary loss does not beat tuned KD.
+2. **Induction heads on text** ([`docs/induction/facts.md`](docs/induction/facts.md)). Two-layer attention-only transformers on TinyStories + FineWeb; scheduling the training data a finished teacher's induction circuit depends on accelerates circuit formation in the student, but scoring the data costs more compute than it saves.
+
+**To reproduce:** read [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) (figure-to-code map, exact commands, seeds, hardware, known gaps). Quick start:
+
+    make setup && make test && make smoke     # install pinned deps, 244 unit tests, ~15 s end-to-end smoke test (CPU or GPU)
+    make check                                # documented scripts, configs and files exist
+    make figures                              # regenerate report figures from tracked files -> results/repro_figures/
+    make replicate-modadd | replicate-temperature-screen | replicate-freq-pilot | replicate-ladder   # full modular-addition replication (GPU)
+
+Requirements: Python 3.12, PyTorch 2.11 (CUDA 12.8 wheel for RTX 50-series), one GPU for retraining (tests and smoke test run on CPU); `requirements-data.txt` only for tokenizing text. Induction-head training was run on a Quadro RTX 6000 (46 GB RAM).
+**Status of figure reproduction:** paper Figs. 1, 2, 4 regenerate from a fresh clone; Figs. 3, 5, 6, 7 are tracked only as rendered files because their input data was never committed (remedy in `REPRODUCIBILITY.md`, "Known gaps").
+
+**Modular-addition setup details.** `(a + b) mod 113` (the Nanda et al. 2023 grokking setup). One-layer transformers without LayerNorm or biases: teachers d_model 128 / d_mlp 512, students 64 / 256, 4 heads. Full-batch AdamW (lr 1e-3, weight decay 1.0), 30/10/60 train/val/test split, up to 30,000 steps, single RTX 5090. Setup differences from the reference are in [`docs/reference_setup.md`](docs/reference_setup.md).
 
 | Phase | Goal | Status |
 |---|---|---|
@@ -17,7 +28,7 @@ project (possible future work). Setup differences from the reference are in [`do
 | Intervention | Teacher-frequency-guided KD: auxiliary key-frequency alignment loss vs temperature-tuned KD and a random-frequency control | Pilot done, negative ([report](docs/phase3e/frequency_kd_report.md)); no confirmatory run |
 | Final | Baseline ladder on the 25 out-of-pilot pairs, mechanistic analysis of fast KD students, end-to-end compute accounting | Complete ([tables](docs/final/ladder_summary.md), [circuit analysis](docs/final/mech_summary.md)) |
 
-## Findings
+## Findings: modular addition
 Three findings, in decreasing order of strength. Details and every table are in [`docs/final/`](docs/final/).
 
 **1. Standard KD transfers teacher-aligned Fourier structure (robust: 30 pairs, three teachers).**
@@ -41,6 +52,14 @@ Three findings, in decreasing order of strength. Details and every table are in 
 
 **Mechanism of fast KD (descriptive; 3 representative pairs plus a 25-pair breadth check; [`docs/final/mech_summary.md`](docs/final/mech_summary.md)).** Fast students are not just the slow circuit developed sooner. All 12 representative students are Fourier-structured and causally dependent on their key frequencies (removing them from W_E drops validation accuracy to <= 0.025; removing equal-size random sets leaves 1.000). But in supervised and T=2 students Fourier dominance of the logits arrives *with* generalization (median step ratio 1.02 and 1.03; Spearman 1.00 and 0.96), whereas in T=8 and teacher-only students it comes first (0.25 and 0.44 of the generalization step; dominance precedes it by more than 100 steps in 24/25 and 22/25 pairs; Spearman -0.02 and 0.00). Key structure is detected within about 110-150 steps, and generalization follows once the remaining non-key logit components are removed. Weight norm at generalization is similar to supervised, but no later norm-reduction phase appears in the short early-stopped runs. Dense re-runs reproduce the original convergence steps (largest difference 425 steps).
 
+
+## Findings: induction heads (text prediction)
+Details, per-seed tables and caveats: [`docs/induction/facts.md`](docs/induction/facts.md). Teacher: 2-layer attention-only, d_model 512, 32,768-token vocabulary, TinyStories + FineWeb (induction heads did not form on TinyStories alone). Students: d_model 256, 2-3 seeds per arm.
+- *Circuit importance vs formation importance:* a passage's reliance on the finished circuit correlates moderately with its contribution to the circuit's formation (Spearman 0.47 on 256 web passages; 0.23 on TinyStories), growing as the circuit matures.
+- *Scheduling:* half of every batch from the top-10% most circuit-important of 200,000 scored passages until the student forms an induction head (prefix matching >= 0.3). Earlier formation in tokens (CE + schedule: 44% fewer steps, 17% on seeds where CE formed it; KD + schedule slightly earlier than KD), no final validation-loss difference, held-out transfer (Wikipedia, books, arXiv, code) at least matching CE; KD is much better than CE on transfer.
+- *Cost:* scoring 200,000 passages took about 8.2e15 FLOPs, more than the student needs to form the circuit, so the schedule loses on compute. A cheaper scoring method (estimate only, not run) would cut this about 5x (paper Fig. 7).
+- *Limits:* 2-3 seeds per arm, one teacher, one data mix, no significance tests (see the `facts.md` caveats).
+
 ## Compute accounting (end to end)
 Teacher training costs 4.18e14 FLOPs (73 s) for the full 30,000-step budget (1.0e14 / 0.8e14 / 0.7e14 to the teacher's own convergence for A / B / C), plus 4.6e9 FLOPs for the cached logits. Break-even number of students against supervised training (teacher charged at the full budget; per configuration A / B / C): T=2 KD 12.9 / 21.5 / 85.4, T=8 KD 5.3 / 5.7 / 10.3, teacher-only 5.0 / 5.4 / 9.9 (about 1.1-1.7 if the teacher is stopped at its own convergence). For ten students the total cost relative to supervised is 1.42x (T=2), 0.73x (T=8) and 0.68x (teacher-only); for one student about 6.7x, because the teacher dominates. Frequency-guided KD (pilot only): +2.1e10 FLOPs one-off identification per teacher, +0.6% FLOPs and +6.3% clean wall-clock per step, 3.65e12 student FLOPs versus 3.06e12 for T=8 on the same five pairs, break-even 6.8 versus 6.7 students, so it gives no end-to-end gain. Interpretability analysis (Fourier identification) is negligible next to the teacher.
 
@@ -48,10 +67,15 @@ Teacher training costs 4.18e14 FLOPs (73 s) for the full 30,000-step budget (1.0
 The project is a narrow systems study on modular addition. Further interventions are out of scope. The open question for follow-up is whether the softened-target speedup and the changed circuit-formation order hold on other teachers, tasks and seeds beyond three teachers. Open methodological concerns are listed in [`PROGRESS.md`](PROGRESS.md).
 
 ## Setup
-    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # torch needs a CUDA 12.8 wheel for RTX 50-series
-    .venv/bin/python -m pytest -q
+    make setup            # python3 -m venv .venv && pip install -r requirements.txt  (torch is the CUDA 12.8 wheel; edit for CPU-only)
+    make test             # 244 tests, no GPU or results/ needed
+
+## Repository layout
+`src/` model, training (`train.py`: modular addition, `seq_train.py`: induction heads), KD and frequency losses, analysis (`src/analysis/`) · `scripts/` experiment, analysis, export and plotting entry points · `configs/` run configs (`teacher.yaml`, `student_*.yaml`: modular addition; `text_*.yaml`, `seq_*.yaml`: induction heads) · `tests/` · `docs/` tracked results, reports and figures (`docs/final/` final tables and figures, `docs/induction/` induction-head notes) · `results/` untracked run outputs, checkpoints, logs · `Makefile`, `REPRODUCIBILITY.md`.
+
 
 ## Reproducing the experiments
+Full command lists, seeds and the figure-to-code map are in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md); the modular-addition commands below are what `make replicate-*` wraps, the induction-head pipeline (tokenization, teacher/student training, scoring, attribution, transfer evaluation) is listed there.
 Run directories hold `split.npz`, `init.pt`, `run_info.json` (config, versions, seed), `metrics.jsonl/.csv`, `summary.json` and checkpoints. `results/` is
 gitignored; small summaries and figures are tracked under `docs/`.
 

@@ -12,12 +12,12 @@ os.chdir(ROOT)
 tracked = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
 bad = []
 
-pat = re.compile(r"(?<![\w/.-])((?:scripts|configs|src|docs|tests)/[\w./-]*[\w/])")
+pat = re.compile(r"(?<![\w/.-])((?:scripts|configs|src|docs|tests)/[\w./{},*<>-]*[\w/}*>])")
 for doc in ("README.md", "REPRODUCIBILITY.md", "Makefile"):
     if not os.path.exists(doc):
         bad.append(f"{doc} is missing"); continue
     for m in sorted(set(pat.findall(open(doc).read()))):
-        if "*" in m or "{" in m or "<" in m or "..." in m:
+        if any(c in m for c in "*{<>") or "..." in m:
             continue
         if not os.path.exists(m) and not os.path.exists(m.rstrip("/")):
             bad.append(f"{doc}: referenced path does not exist: {m}")

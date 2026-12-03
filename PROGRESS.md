@@ -4,7 +4,7 @@ Running log for *Interpretability-Accelerated Knowledge Distillation* (modular a
 bottom; this block is the current state. Current work is on `feat/baseline-ladder-confirmation`, which contains the circuit-importance and frequency-guided-KD branches (earlier entries name the branch they were done on).
 
 ## Current status
-- **Scope (narrowed after proposal feedback):** synthetic modular addition p=113 only; existing one-layer teacher (128/512) and student (64/256)
+- **Scope (modular-addition track; the induction-head track is in `docs/induction/facts.md`, merged 2026-12-03):** synthetic modular addition p=113; existing one-layer teacher (128/512) and student (64/256)
   transformers on one RTX 5090; one interpretability-guided intervention to be chosen, then evaluated. Linguistic tasks, multiple intervention
   families and progressive distillation are out of the core project (future work only).
 - **Phase 1** complete (30 paired supervised/KD runs, 3 teachers). **Phase 2** complete (Fourier circuit tracking, all 30 pairs). **Phase 3A**:
@@ -193,3 +193,8 @@ Branch `feat/baseline-ladder-confirmation`. No new losses or interventions. Code
 
 ## 2026-12-01 — report figures
 Branch `feat/report-figures`. `scripts/plot_report_figures.py` draws five report-ready PNGs into `docs/final/figures/` from tracked data only: (1) teacher A Fourier spectrum plus embedding-ablation check, (2) teacher-frequency recall for 30 paired T=2 runs and 25 out-of-pilot pairs across four conditions, (3) baseline-ladder steps and FLOPs with CIs, (4) frequency-guided pilot FLOPs with the +19% FLOPs / +26% wall-clock callout (pilot only), (5) Fourier-dominance timing relative to generalization. No new experiments.
+
+---
+
+## 2026-12-03 — reproducibility pass
+Branch `feat/final-reproducibility` = `feat/report-figures` + normal merge of `origin/feat/induction-head-setup` (clean, no conflicts; both histories kept). Added `Makefile` (setup / test / smoke / check / figures / replicate-*), `scripts/smoke_test.sh`, `scripts/check_repo.py`, `scripts/export_induction_results.sh`, `REPRODUCIBILITY.md`; split `requirements.txt` (core, with the CUDA 12.8 index) from `requirements-data.txt` (tiktoken, datasets); figure scripts take an output-directory argument; two KD integration tests no longer depend on `results/teacher`. Verified from a fresh clone with a fresh venv: tests (244 passed, 1 skipped), smoke test, repo check, regeneration of paper Figs. 1, 2, 4. Open: the data behind paper Figs. 3, 5, 6, 7 is not in the repository (needs `scripts/export_induction_results.sh` run where `results/text/` lives); one paper number (KD + schedule "18% fewer steps") does not match `docs/induction/facts.md`. See `REPRODUCIBILITY.md`, "Known gaps".
