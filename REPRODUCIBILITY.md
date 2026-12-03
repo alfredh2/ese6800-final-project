@@ -123,6 +123,8 @@ These commands come from script docstrings and config comments; they were **not 
 for the exact data mix and for `mix_replay` and the extra seeds are not recorded in tracked files (see below).
 
 ## 5. Known gaps and the smallest remedy
+Checklist for the induction-head owner: [`docs/induction/data/README.md`](docs/induction/data/README.md).
+
 
 1. **Induction-head figure data is not in the repository** (Figs. 3, 5, 6, 7). The plot scripts read `results/text/`, which lives on the cloud machine (`docs/induction/facts.md`
    names a Lambda filesystem path) and is gitignored. Only rendered PDFs/PNGs are tracked. Remedy: on that machine run `scripts/export_induction_results.sh` (copies
