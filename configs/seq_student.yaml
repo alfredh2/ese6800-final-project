@@ -1,0 +1,15 @@
+# Induction-head student (2-layer attention-only). Pilot guess; adjust after the difficulty pilot.
+data: {vocab: 64, seq_len: 128, period_min: 16, period_max: 48, distinct: true}
+model: {d_model: 64, n_heads: 4, n_layers: 2, attn_only: true, init_seed: 0}
+train:
+  steps: 3000
+  batch_size: 64
+  lr: 1.0e-3
+  weight_decay: 0.01
+  betas: [0.9, 0.99]
+  eval_every: 25
+  eval_size: 128
+  ckpt_every: 50
+  ckpt_log_points: 20
+  loss: ce
+  run_dir: results/seq/student_ce
