@@ -11,12 +11,13 @@ Colour A marks the prefix (the two "Albert"s and step 1), colour B marks the
 copied token (the two "Camus"es and step 3); step 2 is a gradient A -> B
 because it is the hand-off from the prefix to the token being copied.
 
-Outputs PNG / PDF / SVG into docs/final/.
+Outputs PNG / PDF / SVG into docs/final/ (or the directory given as the first argument).
 """
 
 from __future__ import annotations
 
 import os
+import sys
 
 import matplotlib
 
@@ -240,8 +241,8 @@ ax.set_ylim(y_lo, y_hi)
 fig.set_size_inches((x_hi - x_lo) / 72.0, (y_hi - y_lo) / 72.0)
 
 # ------------------------------------------------------------------ outputs --
-out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "docs", "final")
+out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                              "docs", "final")
 os.makedirs(out_dir, exist_ok=True)
 stem = os.path.join(out_dir, "induction_head_diagram")
 fig.savefig(stem + ".png", dpi=300, facecolor="white")

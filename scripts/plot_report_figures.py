@@ -1,11 +1,14 @@
 """Report-ready PNG figures for the modular-addition results, drawn only from tracked files under docs/ (no results/ needed).
-Outputs docs/final/figures/fig{1..5}_*.png. Usage: python scripts/plot_report_figures.py"""
-import csv, json, os
+Outputs fig{1..5}_*.png (default docs/final/figures; pass another directory as the first argument to leave the committed
+files untouched). Usage: python scripts/plot_report_figures.py [OUT_DIR]
+Numbering: fig1 and fig4 are the final report's Figures 1 and 4 (fig4 here also has a standard-CE bar); fig2, fig3, fig5 are
+extra slides/report-ready figures of the modular-addition results and are not numbered figures of the paper."""
+import csv, json, os, sys
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-OUT = "docs/final/figures"; os.makedirs(OUT, exist_ok=True)
+OUT = sys.argv[1] if len(sys.argv) > 1 else "docs/final/figures"; os.makedirs(OUT, exist_ok=True)
 C = {"sup": "#7f7f7f", "kd2": "#e08a1e", "T8": "#1b9e77", "tonly": "#7570b3", "key": "#d62728", "rand": "#bbbbbb"}
 plt.rcParams.update({"font.size": 15, "axes.labelsize": 15, "xtick.labelsize": 14, "ytick.labelsize": 14, "axes.titlesize": 17, "axes.spines.top": False, "axes.spines.right": False, "figure.dpi": 100})
 save = lambda fig, n: (fig.tight_layout(), fig.savefig(f"{OUT}/{n}.png", dpi=200), plt.close(fig))
