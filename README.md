@@ -1,10 +1,9 @@
 # Interpretability-Accelerated Knowledge Distillation
 
 ## Overview
-**Question:** how does knowledge distillation (KD) affect the development and transfer of generalizable computational circuits, and can that
-understanding yield one intervention that makes training more compute-efficient?
+**Question:** Can information about the drivers and timing of logical circuit formation in neural networks be used to improve the computational efficiency of training?
 
-**Two experimental settings** (final report: Hellwig and Hofmann, "Interpretability-accelerated knowledge distillation", ESE 6800):
+**Two experiments**:
 1. **Modular addition** (tables below). Fourier circuits in one-layer transformers; KD transfers teacher frequencies; softened-target KD is much faster; a key-frequency auxiliary loss does not beat tuned KD.
 2. **Induction heads on text** ([`docs/induction/facts.md`](docs/induction/facts.md)). Two-layer attention-only transformers on TinyStories + FineWeb; scheduling the training data a finished teacher's induction circuit depends on accelerates circuit formation in the student, but scoring the data costs more compute than it saves.
 
