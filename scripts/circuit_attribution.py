@@ -1,5 +1,5 @@
 """Token-level formation (A) and usage (B) scores of a text run's induction circuit (src/analysis/attribution.py),
-on a pool of held-out windows. Writes an .npz for scripts/analyze_attribution.py.
+on a pool of held-out windows. Writes an .npz for scripts/plot_attribution_windows.py (report Fig. 3).
 Usage:
   python scripts/circuit_attribution.py --run results/text/mix_32k_d512 --final 20000 \
       --steps 1000 1500 2000 2500 3000 --opt-run results/text/mix_replay --circuit 0.7 1.6 1.0 \

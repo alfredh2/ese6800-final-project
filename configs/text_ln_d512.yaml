@@ -1,6 +1,6 @@
-# Teacher-size natural-language model: text_ln.yaml with d_model 512 (8 heads of 64 dims instead of 32), to test whether
-# head size limits the induction circuit (the d256 run formed a previous-token head but only a weak layer-1 matcher).
-# Otherwise identical: pre-LayerNorm, 8,192-token vocabulary, fp16, lr 3e-3 constant after warmup; init_seed 1000.
+# TinyStories-only teacher (report, section 2.2: no induction head formed without web text). d_model 512, 8 heads of
+# 64 dims, pre-LayerNorm, 8,192-token vocabulary (GPT-2 BPE remapped onto the most frequent TinyStories tokens + UNK),
+# fp16, lr 3e-3 constant after warmup; init_seed 1000. Layer-1 prefix matching peaked at 0.18 (docs/induction/facts.md).
 # Make the corpus first: python scripts/compact_vocab.py --src results/text/tinystories --out results/text/ts8k --vocab 8192
 data:
   text_dir: results/text/ts8k

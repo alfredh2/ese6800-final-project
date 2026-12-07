@@ -70,8 +70,14 @@ Step at which prefix matching first reaches 0.3 (per seed):
 | KD | 6,100 / 3,600 | 9.6 / 5.7 |
 | KD + schedule | 3,600 / 2,800 | 13.9 / 12.6 |
 
-- In tokens the schedule forms the circuit earlier in all 3 CE seeds and both KD seeds; KD + schedule is the fastest
-  arm. CE seed 1 never formed it (max 0.29); its scheduled counterpart did, late (8,500).
+- CE vs CE + schedule (first crossing of 0.3): earlier in all 3 seeds. Seeds 0 and 2, where both form: 4,800 vs 4,000
+  steps (17% fewer). Seed 1: never (max 0.29) vs 8,500. Mean of 3 with "never" charged 20,000: 9,867 vs 5,500 (a lower
+  bound on the CE mean, and almost all of the gap is seed 1). Holds at thresholds 0.35 and 0.4.
+- KD: 4,850 (2 seeds). KD + schedule: 3,200 at first crossing, but the score dips when the schedule stops, and the stop
+  rule is the same 0.3 threshold. Sustained for 5 evaluations: KD 4,850, KD + schedule 4,000 (seed 1: 3,600 vs 3,500).
+  At 0.35, KD seed 1 is faster without the schedule (3,800 vs 4,500). Treat the KD + schedule speedup as weak.
+- End prefix matching (mean of last 10 evaluations): CE 0.426 (0.498 / 0.272 / 0.508), CE + schedule 0.472
+  (0.541 / 0.437 / 0.437), KD 0.510, KD + schedule 0.530. On CE seeds 0 and 2 alone: CE 0.503, CE + schedule 0.489.
 - In compute the schedule loses: the 8.2e15 one-off scoring costs more than the student needs to form the circuit
   (CE reaches 0.3 at ~4.5e15).
 - Final validation loss (mean over seeds): CE 2.276, CE + schedule 2.273, KD 2.242, KD + schedule 2.243.
@@ -80,13 +86,15 @@ Step at which prefix matching first reaches 0.3 (per seed):
   training (4.4e16).
 
 ## Cheaper scoring (estimate, `docs/final/bsched_cheap.pdf`)
-- Drop the intact pass by logging the teacher's per-token losses during its training: x0.5.
-- Fill the pool with the most important 128-token spans instead of whole passages: the same pool size and mean
-  importance needs 0.42x the scored text (measured on per-token importance of 512 passages; 64-token spans: 0.30x).
-- Together 0.21x: 8.2e15 -> 1.7e15 FLOPs. Compute to prefix matching 0.3 would then be CE + schedule 5.5 / 5.3,
-  KD + schedule 7.4 / 6.1 (vs CE 4.6 / 4.4, KD 9.6 / 5.7).
-- Assumes the cheaper pool trains the student equally well (not run). Caveats: logged losses come from a
-  partly-trained teacher; stitched spans lose context.
+- Drop the intact pass by logging the teacher's per-token losses late in its training: x0.5. 200k passages = its last
+  6,250 steps at batch 32. Logged losses are from a slightly earlier teacher; only works on passages it trained on.
+- Fill the pool with 128-token spans: 0.42x the scored text (bootstrap 90%: 0.37-0.49). Optimistic: spans were scored
+  with their full 512-token context. Only 38% of the selected spans' importance is on tokens whose copy source is inside
+  the span (60% is on copyable tokens), and the pool shifts to TinyStories (56% of spans vs 33% of top passages).
+- Together 0.21x at best: 8.2e15 -> 1.7e15. Compute to first crossing, seeds 0/1/2: CE 4.6 / never / 4.4,
+  CE + schedule 5.5 / 9.6 / 5.3 (7.9 / 12.0 / 7.7 with only the x0.5). KD 9.6 / 5.7, KD + schedule 7.4 / 6.1.
+- Break-even on CE seeds 0 and 2: the schedule saves 800 steps = 0.74e15 FLOPs, so one student needs ~11x cheaper
+  scoring; scoring is one-off per teacher, so it also amortizes over students.
 
 ## Transfer (final checkpoints; `scripts/transfer_eval.py`)
 - Held-out domains: Wikipedia, books, arXiv, code. Plotted as the share of the CE-to-teacher loss gap closed.
@@ -97,22 +105,6 @@ Step at which prefix matching first reaches 0.3 (per seed):
   but only 2 seeds (paired p 0.25-0.37; Welch p 0.03-0.05 on web, Wikipedia, arXiv, uncorrected).
 - Detecting the CE + schedule effect (excluding code) would need ~6-7 paired seeds.
 
-## Controls (seed 0, same schedule mechanics)
-- Hard-data schedule (top 10% by teacher loss, not circuit importance): prefix matching 0.3 only at step 17,800;
-  final loss 2.297. Hard text alone does not drive formation.
-- Copyable-share schedule (top 10% by share of copyable tokens): never reached 0.3; final loss 2.280, gain 0.22.
-- So circuit importance carries information beyond "hard" or "repetitive" text.
-
-## Formation-importance (A) schedules: appendix only
-- A-oracle (A scored after the fact on teacher steps 1,000-3,000): prefix 0.3 at 15,400 / 4,500 steps.
-- Two-phase A-oracle (steps 250-1,000 pool until the student's previous-token score >= 0.3, then the 1,000-3,000
-  pool): 4,300 / 5,100. Better than late-only, not better than the circuit-importance schedule.
-- A-online (scored from the student's own gradients during training): 8,800 / 9,600; ~0.55 s/step while active
-  vs 0.14 s/step plain.
-- Scoring cost after the fact is very high (1.1e17 FLOPs, 162 min for both pools), more than the teacher's training.
-  Logging during teacher training would be cheap but requires knowing the circuit before it forms.
-- Decision: left out of the main report (seed 1 was not convincing).
-
 ## Caveats
 - Seeds: 2-3 per arm; one teacher; one student size; one data mix.
 - Formation threshold (0.3) and stop rule chosen once, not tuned.
@@ -120,7 +112,6 @@ Step at which prefix matching first reaches 0.3 (per seed):
 
 ## Files
 - Configs: `configs/text_mix.yaml` (teacher), `configs/text_mix_student*.yaml` (arms).
-- Scoring: `scripts/score_windows.py` (circuit importance), `scripts/score_windows_A.py` (formation importance),
-  `scripts/circuit_attribution.py` (per-token A and B).
+- Scoring: `scripts/score_windows.py` (circuit importance), `scripts/circuit_attribution.py` (per-token A and B).
 - Figures: `scripts/plot_attribution_windows.py`, `scripts/plot_students_report.py`, `scripts/plot_transfer_report.py`.
-- Tables: `scripts/compare_students.py`, `scripts/plot_transfer.py`.
+- Tables: `scripts/compare_students.py`.

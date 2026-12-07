@@ -11,7 +11,6 @@ from .metrics import MetricsLogger, first_sustained_by_window, first_sustained_s
 from .freq_loss import FreqAux, frequency_flops_per_step, frequency_loss, frequency_setup_flops
 from .losses import ce_loss, kd_loss
 from .model import build_model, forward_flops
-from .nonkey import NonKeyPenalty, dominance_check_flops, own_key_dominance
 
 
 def load_teacher(run_dir, device):
@@ -89,31 +88,6 @@ def train(cfg, resume_from=None):
         cost.update(freq_aux_path=tc.freq_aux_path, freq_lambda=tc.freq_lambda, freq_freqs=aux.freqs,
                     freq_flops_per_step=frequency_flops_per_step(aux.Phi.shape[0], n_tr, cfg.data.p),
                     freq_setup_flops=frequency_setup_flops(aux.Phi.shape[0], n_tr, cfg.data.p))
-    nk_on = tc.nonkey_lambda > 0
-    grid = tokens_all = rows_tr = None
-    nk = None  # NonKeyPenalty once switched on
-    nk_state = {"streak": 0, "last_dom": None, "last_n": None}
-    if nk_on or tc.log_dominance:
-        from .analysis.circuits import FourierGrid
-        from .data import make_pairs
-        assert resume_from is None, "the non-key switch state is not checkpointed"
-        grid = FourierGrid(cfg.data.p, device)
-        tokens_all = make_pairs(cfg.data.p)[0].to(device)
-        rows_tr = xtr[:, 0].long() * cfg.data.p + xtr[:, 1].long()
-    if nk_on:
-        assert tc.loss == "kd" and bs == n_tr, "the non-key penalty needs full-batch KD"
-        assert tc.nonkey_trigger in ("dominance", "step") and tc.nonkey_keys in ("own", "teacher")
-        cost.update(nonkey_lambda=tc.nonkey_lambda, nonkey_trigger=tc.nonkey_trigger, nonkey_keys=tc.nonkey_keys,
-                    nonkey_threshold=tc.nonkey_threshold, nonkey_switch_step=None, nonkey_freqs=None,
-                    nonkey_check_flops=0.0, nonkey_penalty_flops=0.0)
-        if tc.nonkey_keys == "teacher":
-            from .analysis.circuits import grid_forward, neuron_frequency_stats, select_key_frequencies
-            teacher, _ = load_teacher(tc.teacher_run_dir, device)
-            _, tacts = grid_forward(teacher, tokens_all, want_acts=True)
-            cost["nonkey_teacher_freqs"] = select_key_frequencies(neuron_frequency_stats(tacts, grid)[0])
-            cost["nonkey_teacher_setup_flops"] = dominance_check_flops(teacher, cfg.data.p, 0, forward_flops)
-            del teacher
-    extra_flops = 0.0  # cumulative variable-cost FLOPs (dominance checks, penalty steps), included in train_flops
     ckpt_steps = set(log_spaced_steps(tc.steps, tc.ckpt_log_points, tc.ckpt_every))
     logger = MetricsLogger(run_dir)
     gen = torch.Generator(device=device).manual_seed(tc.seed)
@@ -125,25 +99,14 @@ def train(cfg, resume_from=None):
         if device.startswith("cuda"):
             torch.cuda.synchronize()
 
-    def log_eval(step, ce_loss, kd=None, fl=None, nkl=None):
+    def log_eval(step, ce_loss, kd=None, fl=None):
         # Eval time is excluded from elapsed training time.
         tr_loss, tr_acc = evaluate(model, xtr, ytr)
         va_loss, va_acc = evaluate(model, *data["val"])
-        extra = {"freq_loss": fl} if aux is not None else {}
-        if tc.log_dominance:
-            S, dom, _ = own_key_dominance(model, tokens_all, grid)
-            extra.update(own_dominance=dom, own_n_key=len(S))
-        if nk_on:
-            extra.update(nonkey_active=nk is not None, nonkey_loss=nkl, check_dominance=nk_state["last_dom"])
         logger.log({"step": step, "train_loss": tr_loss, "train_acc": tr_acc, "val_loss": va_loss,
                     "val_acc": va_acc, "ce_loss": tr_loss if ce_loss is None else ce_loss,
-                    "kd_loss": 0.0 if kd is None else kd, **extra,
-                    "elapsed_s": train_time, "train_flops": step * flops_per_step + extra_flops})
-
-    def switch_on(step, freqs):
-        nonlocal nk
-        nk = NonKeyPenalty(grid, freqs, rows_tr).to(device)
-        cost.update(nonkey_switch_step=step, nonkey_freqs=nk.freqs)
+                    "kd_loss": 0.0 if kd is None else kd, **({"freq_loss": fl} if aux is not None else {}),
+                    "elapsed_s": train_time, "train_flops": step * flops_per_step})
 
     if start == 0:
         log_eval(0, None)
@@ -153,23 +116,6 @@ def train(cfg, resume_from=None):
     ok_since = None
     for step in range(start + 1, tc.steps + 1):
         sync(); t0 = time.perf_counter()
-        if nk_on and nk is None:  # decide (from the weights before this step) whether the penalty applies from now on
-            if tc.nonkey_trigger == "step":
-                if step - 1 >= tc.nonkey_switch_step:
-                    S = cost["nonkey_teacher_freqs"] if tc.nonkey_keys == "teacher" else own_key_dominance(model, tokens_all, grid)[0]
-                    if tc.nonkey_keys == "own":
-                        f = dominance_check_flops(model, cfg.data.p, len(S), forward_flops)
-                        extra_flops += f; cost["nonkey_check_flops"] += f
-                    switch_on(step - 1, S)
-            elif (step - 1) % tc.nonkey_check_every == 0:
-                S, dom, _ = own_key_dominance(model, tokens_all, grid)
-                f = dominance_check_flops(model, cfg.data.p, len(S), forward_flops)
-                extra_flops += f; cost["nonkey_check_flops"] += f
-                nk_state.update(last_dom=dom, last_n=len(S))
-                nk_state["streak"] = nk_state["streak"] + 1 if dom >= tc.nonkey_threshold else 0
-                if nk_state["streak"] >= tc.nonkey_sustain:
-                    switch_on(step - 1, cost["nonkey_teacher_freqs"] if tc.nonkey_keys == "teacher" else S)
-        nk_c = None
         if bs == n_tr:
             xb, yb = xtr, ytr
         else:
@@ -183,15 +129,6 @@ def train(cfg, resume_from=None):
             if aux is not None:
                 fl_c = frequency_loss(lg, aux)
                 loss = loss + tc.freq_lambda * fl_c
-            if nk is not None:
-                nk_c = nk(lg)
-                if "nonkey_logit_grad_ratio" not in cost:  # diagnostic, once: |grad of the penalty| / |grad of KD| w.r.t. the logits
-                    g_kd, = torch.autograd.grad(loss, lg, retain_graph=True)
-                    g_nk, = torch.autograd.grad(tc.nonkey_lambda * nk_c, lg, retain_graph=True)
-                    cost["nonkey_logit_grad_ratio"] = (g_nk.norm() / g_kd.norm().clamp_min(1e-30)).item()
-                loss = loss + tc.nonkey_lambda * nk_c
-                f = nk.flops(n_tr, cfg.data.p)
-                extra_flops += f; cost["nonkey_penalty_flops"] += f
         else:
             loss = ce_c = ce_loss(model(xb), yb); kd_c = None
         opt.zero_grad(set_to_none=True)
@@ -202,8 +139,7 @@ def train(cfg, resume_from=None):
         dense = tc.eval_dense_until and step <= tc.eval_dense_until and step % tc.eval_dense_every == 0
         evaluated = step % tc.eval_every == 0 or dense or step in ckpt_steps or step == tc.steps
         if evaluated:
-            log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item(), None if aux is None else fl_c.item(),
-                     None if nk_c is None else nk_c.item())
+            log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item(), None if aux is None else fl_c.item())
         stop = False
         if evaluated and tc.early_stop_after:
             ok_since = (ok_since if ok_since is not None else step) if logger.rows[-1]["val_acc"] >= tc.target_val_acc else None

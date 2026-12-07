@@ -1,0 +1,81 @@
+{
+  "config": {
+    "data": {
+      "vocab": 32768,
+      "seq_len": 512,
+      "period_min": 16,
+      "period_max": 48,
+      "markov_alpha": 0.0,
+      "matrix_seed": 0,
+      "distinct": true,
+      "lookup_frac": 0.0,
+      "lookup_lag": 2,
+      "lookup_block": 6,
+      "lookup_kind": "perm",
+      "perm_seed": 0,
+      "lookup_mode": "block",
+      "lookup_prob": 0.5,
+      "text_dir": "results/text/ts_web_32k",
+      "probe_len": 128,
+      "text_early_min": 10,
+      "text_early_max": 30,
+      "text_late_min": 150,
+      "text_late_max": 400
+    },
+    "model": {
+      "d_model": 512,
+      "n_heads": 8,
+      "d_mlp": 0,
+      "n_layers": 2,
+      "attn_only": true,
+      "init_seed": 1000,
+      "layer_norm": true
+    },
+    "train": {
+      "steps": 100000,
+      "batch_size": 32,
+      "lr": 0.003,
+      "weight_decay": 0.01,
+      "betas": [
+        0.9,
+        0.99
+      ],
+      "warmup_steps": 1000,
+      "lr_decay": "none",
+      "decay_start": 0,
+      "min_lr_frac": 0.1,
+      "seed": 0,
+      "data_seed": 0,
+      "eval_seed": 12345,
+      "eval_size": 32,
+      "eval_every": 100,
+      "ckpt_every": 500,
+      "ckpt_log_points": 20,
+      "ckpt_opt_every": 2500,
+      "n_train_sequences": 0,
+      "text_eval_size": 16,
+      "text_rep_size": 32,
+      "float64_loss": false,
+      "amp": true,
+      "loss": "ce",
+      "kd_alpha": 0.5,
+      "kd_temperature": 2.0,
+      "kd_teacher_temperature": 0.0,
+      "teacher_dir": "",
+      "device": "auto",
+      "threads": 0,
+      "run_dir": "results/text/mix_32k_d512",
+      "init_path": ""
+    }
+  },
+  "config_hash": "d8b0f8a85ec6",
+  "env": {
+    "python": "3.10.12",
+    "torch": "2.7.0",
+    "platform": "Linux-6.8.0-1064-nvidia-x86_64-with-glibc2.35",
+    "device": "cuda",
+    "gpu": "Quadro RTX 6000"
+  },
+  "n_params": 35916800,
+  "resumes": []
+}

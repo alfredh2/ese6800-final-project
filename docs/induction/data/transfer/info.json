@@ -1,0 +1,48 @@
+{
+ "wiki": {
+  "source": [
+   "Salesforce/wikitext",
+   "wikitext-103-raw-v1",
+   "test"
+  ],
+  "docs": 62,
+  "tokens": 283225,
+  "mean_doc_tokens": 4568.1
+ },
+ "code": {
+  "source": [
+   "codeparrot/codeparrot-clean-valid",
+   null,
+   "train"
+  ],
+  "docs": 285,
+  "tokens": 1500000,
+  "mean_doc_tokens": 5263.2
+ },
+ "books": {
+  "source": [
+   "emozilla/pg19-test",
+   null,
+   "test"
+  ],
+  "docs": 100,
+  "tokens": 1032694,
+  "mean_doc_tokens": 10326.9
+ },
+ "arxiv": {
+  "source": [
+   "gfissore/arxiv-abstracts-2021",
+   null,
+   "train"
+  ],
+  "docs": 7261,
+  "tokens": 1500000,
+  "mean_doc_tokens": 206.6
+ },
+ "settings": {
+  "tokens": 1500000,
+  "book_skip": 5000,
+  "book_chars": 40000,
+  "tokenizer": "gpt2"
+ }
+}

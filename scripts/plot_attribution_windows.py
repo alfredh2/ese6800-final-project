@@ -40,7 +40,8 @@ if __name__ == "__main__":
     info = json.load(open(a.npz.replace(".npz", ".json")))
     ok = ~z["target_eot"]
     keep = {"web": z["corpus"] == 1, "tinystories": z["corpus"] == 0, "all": np.ones(len(ok), bool)}[a.corpus]
-    win = lambda x: np.array([x[i][ok[i]].mean() for i in range(len(x))])[keep]
+    # per-token arrays are averaged per passage; 1-D arrays are already per-passage means (scripts/export_induction_results.sh)
+    win = lambda x: (x if x.ndim == 1 else np.array([x[i][ok[i]].mean() for i in range(len(x))]))[keep]
     steps = [int(s) for s in info["steps"]]
     lr = {int(k): (v or 1.0) for k, v in info["lr"].items()}
     measures = [(m, n) for m, n in MEASURES if f"A_{m}_{steps[0]}" in z]
