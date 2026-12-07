@@ -21,25 +21,12 @@ def make_fourier_basis(p, device="cpu", dtype=torch.float32):
     return torch.stack(rows).to(device=device, dtype=dtype)
 
 
-def n_freqs(p):
-    return p // 2
-
-
 def cos_index(k):
     return 2 * k - 1
 
 
 def sin_index(k):
     return 2 * k
-
-
-def fft1d(x, basis):
-    """Coefficients of the last axis (length p) in the real Fourier basis."""
-    return x @ basis.T
-
-
-def ifft1d(coefs, basis):
-    return coefs @ basis
 
 
 def frequency_energy(embed_numeric, basis):

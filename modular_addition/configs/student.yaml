@@ -1,0 +1,16 @@
+# Student: as the teacher at half width. Validation accuracy is evaluated every 25 steps up to step 1,000, then
+# every 100, so that convergence (first step of >= 400 steps at >= 95% validation accuracy) is resolved early.
+data: {p: 113, train_frac: 0.3, val_frac: 0.1}
+model: {d_model: 64, n_heads: 4, d_mlp: 256, n_layers: 1}
+train:
+  lr: 1.0e-3
+  weight_decay: 1.0
+  betas: [0.9, 0.98]
+  steps: 30000
+  batch_size: 0
+  eval_every: 100
+  eval_dense_until: 1000
+  eval_dense_every: 25
+  ckpt_log_points: 60
+  ckpt_every: 250
+  kd_alpha: 0.5           # KD loss: (1 - alpha) CE + alpha T^2 KL(teacher || student)

@@ -38,9 +38,3 @@ def save_checkpoint(run_dir, step, model, optimizer, cfg, extra=None, with_optim
     return path
 
 
-def load_checkpoint(path, model, optimizer=None, map_location=None):
-    payload = torch.load(path, map_location=map_location)
-    model.load_state_dict(payload["model"])
-    if optimizer is not None and "optimizer" in payload:
-        optimizer.load_state_dict(payload["optimizer"])
-    return payload["step"]

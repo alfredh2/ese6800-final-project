@@ -2,3 +2,10 @@
 results/
 __pycache__/
 .pytest_cache/
+.DS_Store
+*.pt
+*.ckpt
+*.pth
+*.safetensors
+.env
+*.egg-info/
