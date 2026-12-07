@@ -1,0 +1,13 @@
+# Teacher: one-layer transformer (no LayerNorm, no biases) on (a + b) mod 113, trained on 30% of the 12,769 pairs
+# (10% validation, the rest test), full-batch AdamW. train.py sets the seeds (init = data order = split = --seed).
+data: {p: 113, train_frac: 0.3, val_frac: 0.1}
+model: {d_model: 128, n_heads: 4, d_mlp: 512, n_layers: 1}
+train:
+  lr: 1.0e-3
+  weight_decay: 1.0
+  betas: [0.9, 0.98]
+  steps: 30000
+  batch_size: 0           # full batch
+  eval_every: 100
+  ckpt_log_points: 60
+  ckpt_every: 250

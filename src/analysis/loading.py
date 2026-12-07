@@ -3,7 +3,6 @@ import glob
 import json
 import os
 import re
-import numpy as np
 import torch
 
 from ..config import Config, DataConfig, ModelConfig, TrainConfig

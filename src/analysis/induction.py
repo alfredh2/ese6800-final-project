@@ -34,8 +34,7 @@ Milestones (first step sustained over `window_steps` steps; None if never reache
                          >= dependence_frac of the gap, layer-matched random head sets remove <= control_frac_max
   prev_token_dependence  the same, ablating only the circuit's layer-0 head (with layer-0 single-head controls); a
                          single-layer copier does not need a previous-token head, induction does (K-composition)
-**The default thresholds are provisional**: set before any model was trained, to be frozen in a protocol
-(and pinned by a test, as in Phase 2) after a pilot and before any confirmatory comparison.
+The thresholds were set before any model was trained.
 """
 from dataclasses import dataclass, asdict
 import math

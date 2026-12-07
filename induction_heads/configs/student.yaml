@@ -1,0 +1,27 @@
+# Student: the teacher's recipe at half width (d_model 256, 8 heads of 32 dims), 20,000 steps x 32 x 512 tokens = 328M
+# tokens. train.py adds knowledge distillation (--teacher_model) and the circuit-importance schedule (--schedule).
+data:
+  text_dir: results/induction_heads/corpora/mix_32k
+  vocab: 32768
+  seq_len: 512
+  probe_len: 128
+  period_min: 16
+  period_max: 48
+  distinct: true
+model: {d_model: 256, n_heads: 8, n_layers: 2, attn_only: true, init_seed: 0, layer_norm: true}
+train:
+  steps: 20000
+  batch_size: 32
+  lr: 3.0e-3
+  weight_decay: 0.01
+  betas: [0.9, 0.99]
+  warmup_steps: 1000
+  eval_every: 100
+  eval_size: 32
+  text_eval_size: 16
+  ckpt_every: 500
+  ckpt_log_points: 20
+  ckpt_opt_every: 2500
+  float64_loss: false
+  amp: true
+  loss: ce

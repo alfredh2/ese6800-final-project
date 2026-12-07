@@ -1,10 +1,9 @@
 # Core environment (modular addition + induction heads). Tested: Python 3.12.3, Linux, NVIDIA RTX 5090, CUDA 12.8 wheels.
 # RTX 50-series (Blackwell) GPUs need a CUDA 12.8 build of PyTorch; the "+cu128" wheel lives on the PyTorch index.
-# For CPU-only use (smoke test and unit tests only), replace the torch line by `torch==2.11.0` and drop the extra index.
+# For CPU-only use (the smoke test), replace the torch line by `torch==2.11.0` and drop the extra index.
 --extra-index-url https://download.pytorch.org/whl/cu128
 torch==2.11.0+cu128
 numpy==2.5.4
-scipy==1.18.1
 matplotlib==3.11.2
 PyYAML==6.0.3
 pytest==9.1.1

@@ -1,6 +1,5 @@
-# Only needed to tokenize text for the induction-head experiments (scripts/tokenize_text.py, tokenize_transfer.py).
-# These versions were listed by the induction-head branch; they are not installed in the environment that produced the
-# modular-addition results, and tiktoken downloads the GPT-2 BPE file on first use (needs internet access).
+# Only needed to download and tokenize the text corpora of the induction-head experiments (induction_heads/prep_data.py).
+# tiktoken downloads the GPT-2 BPE file on first use (needs internet access).
 -r requirements.txt
 tiktoken==0.14.0
 datasets==5.2.0

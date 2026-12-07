@@ -1,11 +1,11 @@
 """Tokenized natural-language data for the sequence experiments (e.g. TinyStories with the GPT-2 tokenizer).
 
-A text directory (made by scripts/tokenize_text.py) holds
+A text directory (made by induction_heads/prep_data.py) holds
   train.npy, val.npy   flat uint16 token streams: stories concatenated, each followed by the end-of-text token
   counts.npy           training-token count per token id
   meta.json            tokenizer, vocab, eot id, sizes, and `probe_tokens`: the token pool that induction probes are
                        drawn from (mid-frequency tokens; Olsson et al. 2022 exclude the most and least common ones)
-A compact-vocabulary directory (scripts/compact_vocab.py) remaps such a corpus onto its most frequent tokens plus UNK
+A compact-vocabulary directory (prep_data.py's mix_32k) remaps such a corpus onto its most frequent tokens plus UNK
 (cheaper unembedding); its meta.json also records `unk` and `kept` (new id -> original tokenizer id).
 Training batches are random windows of seq_len tokens from train.npy (windows cross story boundaries, as in ordinary
 LM training). The text evaluation batch is a fixed set of windows from val.npy that each start at a story start, so

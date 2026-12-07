@@ -1,8 +1,7 @@
 """Two-layer transformer for next-token prediction on token sequences (induction-head experiments).
 
 Conventions and parameter names follow `src/model.py` (no LayerNorm, no biases, untied embed/unembed,
-learned positional embeddings, per-head W_Q/W_K/W_V/W_O, activation cache with the same keys), so the
-Phase 2 analysis tooling transfers. `layer_norm=True` adds pre-LayerNorm (before every attention / MLP sublayer
+learned positional embeddings, per-head W_Q/W_K/W_V/W_O, activation cache with the same keys). `layer_norm=True` adds pre-LayerNorm (before every attention / MLP sublayer
 and before the unembedding, as in Olsson et al. 2022 and GPT-2); without it, token-embedding norms grow with
 training on natural text and drown the positional signal a previous-token head needs. The LayerNorm modules
 consume no random numbers, so the other weights are identical with and without it for a given init_seed.
@@ -13,8 +12,6 @@ Three differences are required for sequence modelling:
   * one vocabulary for input and output.
 `n_layers` must be >= 2 for induction: the circuit is a composition of two attention layers, so depth is
 the one dimension that cannot be shrunk.
-
-`src/model.py` is deliberately left untouched so the frozen Phase 1-2 modular-addition runs stay loadable.
 """
 from dataclasses import dataclass
 import math

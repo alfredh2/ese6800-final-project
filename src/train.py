@@ -4,7 +4,7 @@ import os
 import time
 import torch
 
-from .checkpointing import env_info, load_checkpoint, log_spaced_steps, save_checkpoint
+from .checkpointing import env_info, log_spaced_steps, save_checkpoint
 from .data import build_dataset, save_split
 from .evaluate import evaluate
 from .metrics import MetricsLogger, first_sustained_by_window, first_sustained_step
@@ -26,7 +26,7 @@ def load_teacher(run_dir, device):
     return m, cfg
 
 
-def train(cfg, resume_from=None):
+def train(cfg):
     tc = cfg.train
     device = tc.device if torch.cuda.is_available() or tc.device == "cpu" else "cpu"
     run_dir = tc.run_dir
@@ -35,19 +35,8 @@ def train(cfg, resume_from=None):
     torch.manual_seed(tc.seed)
     data, split = build_dataset(cfg.data, device)
     save_split(split, os.path.join(run_dir, "split.npz"))
-    model = build_model(cfg.model, cfg.data.p).to(device)
-    # Fresh saved initialization, so other runs can start from identical weights.
-    init_path = tc.init_path or os.path.join(run_dir, "init.pt")
-    if os.path.exists(init_path):
-        model.load_state_dict(torch.load(init_path, map_location=device)["model"])
-    else:
-        torch.save({"model": model.state_dict()}, init_path)
-    torch.save({"model": model.state_dict()}, os.path.join(run_dir, "init.pt"))
+    model = build_model(cfg.model, cfg.data.p).to(device)   # seeded by init_seed: arms of a seed share the init
     opt = torch.optim.AdamW(model.parameters(), lr=tc.lr, weight_decay=tc.weight_decay, betas=tc.betas)
-
-    start = 0
-    if resume_from:
-        start = load_checkpoint(resume_from, model, opt, map_location=device)
 
     with open(os.path.join(run_dir, "run_info.json"), "w") as f:
         json.dump({"config": cfg.to_dict(), "config_hash": cfg.hash(), "env": env_info(device),
@@ -59,23 +48,14 @@ def train(cfg, resume_from=None):
     teacher_logits = None
     if tc.loss == "kd":
         sync = torch.cuda.synchronize if device.startswith("cuda") else (lambda: None)
-        if tc.teacher_logits_path:
-            # Pre-computed (possibly Fourier-filtered) teacher targets for the training rows, in training-row order.
-            teacher_logits = torch.load(tc.teacher_logits_path, map_location=device)
-            assert teacher_logits.shape == (n_tr, cfg.data.p), (teacher_logits.shape, n_tr)
-            meta_path = tc.teacher_logits_path.replace(".pt", ".json")
-            meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
-            cost.update(teacher_inference_s=meta.get("build_s"), teacher_inference_flops=meta.get("build_flops"),
-                        teacher_logits_path=tc.teacher_logits_path, target_variant=meta.get("variant"))
-        else:
-            teacher, tcfg = load_teacher(tc.teacher_run_dir, device)
-            assert tcfg.data == cfg.data, "teacher and student must share the dataset split"
-            sync(); t0 = time.perf_counter()
-            with torch.no_grad():
-                teacher_logits = teacher(xtr)  # cached once; teacher never runs again
-            sync()
-            cost.update(teacher_inference_s=time.perf_counter() - t0, teacher_inference_flops=forward_flops(teacher, n_tr))
-            del teacher
+        teacher, tcfg = load_teacher(tc.teacher_run_dir, device)
+        assert tcfg.data == cfg.data, "teacher and student must share the dataset split"
+        sync(); t0 = time.perf_counter()
+        with torch.no_grad():
+            teacher_logits = teacher(xtr)  # cached once; teacher never runs again
+        sync()
+        cost.update(teacher_inference_s=time.perf_counter() - t0, teacher_inference_flops=forward_flops(teacher, n_tr))
+        del teacher
         cost.update(teacher_train_flops=json.load(open(os.path.join(tc.teacher_run_dir, "summary.json")))["final"]["train_flops"],
                     kd_alpha=tc.kd_alpha, kd_temperature=tc.kd_temperature)
     bs = tc.batch_size or n_tr
@@ -108,13 +88,11 @@ def train(cfg, resume_from=None):
                     "kd_loss": 0.0 if kd is None else kd, **({"freq_loss": fl} if aux is not None else {}),
                     "elapsed_s": train_time, "train_flops": step * flops_per_step})
 
-    if start == 0:
-        log_eval(0, None)
-        if 0 in ckpt_steps:
-            save_checkpoint(run_dir, 0, model, opt, cfg, with_optimizer=True)
+    log_eval(0, None)
+    if 0 in ckpt_steps:
+        save_checkpoint(run_dir, 0, model, opt, cfg, with_optimizer=True)
 
-    ok_since = None
-    for step in range(start + 1, tc.steps + 1):
+    for step in range(1, tc.steps + 1):
         sync(); t0 = time.perf_counter()
         if bs == n_tr:
             xb, yb = xtr, ytr
@@ -125,7 +103,7 @@ def train(cfg, resume_from=None):
             tl = teacher_logits if bs == n_tr else teacher_logits[idx]
             lg = model(xb)
             loss, ce_c, kd_c = kd_loss(lg, tl, yb, tc.kd_alpha, tc.kd_temperature,
-                                       teacher_temperature=tc.kd_teacher_temperature or None, kd_weight=tc.kd_weight)
+                                       teacher_temperature=tc.kd_teacher_temperature or None)
             if aux is not None:
                 fl_c = frequency_loss(lg, aux)
                 loss = loss + tc.freq_lambda * fl_c
@@ -140,22 +118,15 @@ def train(cfg, resume_from=None):
         evaluated = step % tc.eval_every == 0 or dense or step in ckpt_steps or step == tc.steps
         if evaluated:
             log_eval(step, ce_c.item(), None if kd_c is None else kd_c.item(), None if aux is None else fl_c.item())
-        stop = False
-        if evaluated and tc.early_stop_after:
-            ok_since = (ok_since if ok_since is not None else step) if logger.rows[-1]["val_acc"] >= tc.target_val_acc else None
-            stop = ok_since is not None and step - ok_since >= 400 + tc.early_stop_after
-        if step in ckpt_steps or stop:
+        if step in ckpt_steps:
             save_checkpoint(run_dir, step, model, opt, cfg, {"val_acc": logger.rows[-1]["val_acc"]},
-                            with_optimizer=(step == tc.steps or stop))
-        if stop:
-            break
+                            with_optimizer=step == tc.steps)
 
     logger.write_csv()
     steps = [r["step"] for r in logger.rows]
     conv = first_sustained_step(steps, [r["val_acc"] for r in logger.rows], tc.target_val_acc, tc.sustain_evals)
     summary = {"final": logger.rows[-1], "target_val_acc": tc.target_val_acc,
                "first_sustained_step": conv, "cost": cost, "horizon_steps": logger.rows[-1]["step"], "budget_steps": tc.steps,
-               "stopped_early": logger.rows[-1]["step"] < tc.steps,
                "first_sustained_step_by_window": first_sustained_by_window(steps, [r["val_acc"] for r in logger.rows], tc.target_val_acc),
                "student_train_time_s": logger.rows[-1]["elapsed_s"],
                "student_train_flops": logger.rows[-1]["train_flops"],
