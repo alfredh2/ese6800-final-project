@@ -1,13 +1,15 @@
 # Interpretability-Accelerated Knowledge Distillation
 
-Code for the ESE 6800 (Fall 2026) final project report by Mark Hellwig and Alfred Hofmann. Can knowing how and when a
-circuit forms make training cheaper? Two experiments:
+Code for the ESE 6800 (Fall 2026) final project report by Mark Hellwig and Alfred Hofmann.
+**Can knowing how and when a circuit forms make training cheaper?**
 
-- **Modular addition** (`modular_addition/`). One-layer transformers on (a + b) mod 113. Knowledge distillation (KD)
-  transfers the teacher's key Fourier frequencies. An auxiliary loss on those frequencies does not beat
+We ran experiments on two different tasks:
+
+- **Modular addition** (`modular_addition/`). One-layer transformers on (a + b) mod 113. We find that knowledge distillation (KD)
+  transfers the teacher's key Fourier frequencies. Our intervention, an auxiliary loss on those frequencies, does not beat
   temperature-tuned KD.
-- **Induction heads** (`induction_heads/`). Two-layer attention-only transformers on TinyStories + FineWeb. A data
-  schedule built from a finished teacher's induction circuit makes the student form the circuit in fewer tokens. Scoring
+- **Induction heads** (`induction_heads/`). Two-layer attention-only transformers on TinyStories + FineWeb. We find that a data
+  schedule built from a finished teacher's induction circuit makes the student form the circuit in fewer tokens. However, scoring
   the data costs more compute than the schedule saves.
 
 ## Setup
@@ -20,7 +22,7 @@ python -m pytest -q                      # smoke test of both pipelines on CPU, 
 
 ## Reproducing the report
 
-**Figures and numbers from the tracked run data** (seconds, CPU). Writes `figures/` and prints the numbers quoted in
+**Regenerate figures and numbers from the run data saved in the repo** (seconds, CPU). Writes `figures/` and prints the numbers quoted in
 the report:
 
 ```
@@ -28,7 +30,7 @@ python modular_addition/figures.py
 python induction_heads/figures.py
 ```
 
-**Everything from scratch** (GPU). Each `run.py` runs every step with the seeds we used. It skips finished steps, so an
+**Run everything from scratch** (GPU). Each `run.py` runs every step with the seeds we used. It skips finished steps, so an
 interrupted run continues where it stopped. Outputs go to `results/`, which git ignores.
 
 ```
@@ -85,7 +87,7 @@ Notes:
   (for modular addition up to ~450 steps to convergence), not bit for bit. The Hugging Face dataset revisions are not
   pinned; `prep_data.py` streams them in stored order, so the same documents are selected while the datasets are
   unchanged.
-- Hardware: modular addition on one NVIDIA RTX 5090. Induction heads on one Quadro RTX 6000 (14 vCPUs, 46 GB RAM).
+- Hardware: we ran modular addition on one NVIDIA RTX 5090. Induction heads on one Quadro RTX 6000 (14 vCPUs, 46 GB RAM).
   Measured there: teacher 1.2 h, CE students 0.8 h each, KD students 1.8 h each (live teacher), passage scoring 10 min.
 
 ## Layout
