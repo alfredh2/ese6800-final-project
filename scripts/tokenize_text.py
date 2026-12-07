@@ -4,7 +4,7 @@ Usage:
   python scripts/tokenize_text.py --out results/text/ts_small --max-train 20000 --max-val 2000   # a slice
   python scripts/tokenize_text.py --out DIR --text-file train.txt --val-file val.txt   # local files, stories
                                                                                         # separated by --sep
-  python scripts/tokenize_text.py --out results/text/web --dataset HuggingFaceFW/fineweb --config sample-10BT       --val-split holdout --max-train 500000 --max-val 5000      # web text: no validation split, so the first
+  python scripts/tokenize_text.py --out results/text/web --dataset HuggingFaceFW/fineweb --config sample-10BT       --val-split holdout --max-train 600000 --max-val 5000      # web text: no validation split, so the first
                                                                  # --max-val documents are held out
 Tokenizer: GPT-2 BPE via tiktoken (50,257 tokens; end-of-text id 50256 appended after every story).
 Probe pool: tokens seen >= --min-count times in the training stream, minus the --top-exclude most frequent."""

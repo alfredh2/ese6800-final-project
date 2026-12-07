@@ -103,9 +103,9 @@ Training wall-clock on the Quadro RTX 6000, evaluation excluded (`elapsed_s` in 
 student 2,787 s (CE, CE + schedule) and 6,614 s (KD, KD + schedule, including the live teacher forwards) for 20,000 steps.
 
     # data (needs requirements-data.txt and internet; usage examples are in each script's docstring)
-    python scripts/tokenize_text.py --out results/text/tinystories
-    python scripts/tokenize_text.py --out results/text/web --dataset HuggingFaceFW/fineweb --config sample-10BT --val-split holdout --max-train 500000 --max-val 5000
-    python scripts/mix_text.py --out results/text/ts_web --dirs results/text/tinystories results/text/web --max-tokens 0 0 --val-from results/text/tinystories
+    python scripts/tokenize_text.py --out results/text/tinystories               # all 2,119,719 stories: 474.0M train tokens
+    python scripts/tokenize_text.py --out results/text/web --dataset HuggingFaceFW/fineweb --config sample-10BT --val-split holdout --max-train 600000 --max-val 5000   # 415.0M train tokens
+    python scripts/mix_text.py --out results/text/ts_web --dirs results/text/tinystories results/text/web --max-tokens 0 0 --val-from results/text/tinystories   # 889,037,653 tokens, 46.7% web
     python scripts/compact_vocab.py --src results/text/ts_web --out results/text/ts_web_32k --vocab 32768
     python scripts/tokenize_transfer.py --out results/text/transfer              # Wikipedia, books, arXiv, code (Fig. 6)
     # teacher and students (config comments describe each arm)
@@ -125,7 +125,7 @@ student 2,787 s (CE, CE + schedule) and 6,614 s (KD, KD + schedule, including th
     python scripts/compare_students.py ce=results/text/stu_ce,... bsched=...,... kd=... --plot OUT.png
 
 These commands come from script docstrings, config comments and the run scripts used on the cloud machine; they were **not re-run** here (hours of GPU
-time and ~1 GB of text downloads). The exact FineWeb arguments of the data mix are not recorded in tracked files (see below).
+time and ~1 GB of text downloads). The data-preparation arguments match the token and document counts recorded with the corpora.
 
 ## 5. Known gaps and the smallest remedy
 Checklist for the induction-head owner: [`docs/induction/data/README.md`](docs/induction/data/README.md).
@@ -134,8 +134,9 @@ Checklist for the induction-head owner: [`docs/induction/data/README.md`](docs/i
 1. **Induction-head run data is exported, not complete.** `docs/induction/data/` holds metrics, summaries and run configs of the ten student runs and the teacher,
    the attribution scores reduced to what the figures read, the held-out evaluation and the scoring summary (8.8 MB). Checkpoints, token arrays and the 200,000-window
    score array stay on the cloud machine. The teacher has no `summary.json` (it was stopped at step 22,500 of a 100,000-step budget).
-2. **Exact data-preparation arguments** for the reported 889M-token TinyStories + FineWeb mix (FineWeb document counts) are not recorded; the commands above use the
-   usage examples in `scripts/tokenize_text.py`.
+2. (resolved) Data-preparation arguments: the commands in section 4 match the corpus `meta.json` files on the cloud machine (FineWeb `sample-10BT`, the first
+   5,000 documents held out for validation and the next 600,000 used for training; all of TinyStories; no token cap in the mix; 0.83% UNK after compaction to 32,768).
+   `tokenize_text.py` streams the split in file order without shuffling, so the same arguments select the same documents as long as the Hugging Face dataset revision is unchanged (not pinned).
 3. (resolved) Seeds and overrides of the `_s1`/`_s2` runs and the `mix_replay` command are now in section 4.
 4. **Formation-speed definition for KD + schedule**: the paper's 18% fewer steps than KD is the first step at which prefix matching stays >= 0.3 for 5 consecutive
    evaluations (KD 6,100 / 3,600, KD + schedule 4,500 / 3,500; means 4,850 vs 4,000). On the first crossing it is 34% (3,600 / 2,800), but the KD + schedule score dips when

@@ -19,6 +19,5 @@ Checkpoints, token arrays and the full 200,000-window score array are not export
 - [x] Logged scoring cost: 8.16e15 FLOPs.
 - [x] `mix_replay` command and `_s1` / `_s2` seed overrides: `REPRODUCIBILITY.md`, section 4.
 - [x] KD + schedule "18% fewer steps": first step held at >= 0.3 for 5 evaluations (`REPRODUCIBILITY.md`, section 5, item 4).
-- [ ] Exact FineWeb arguments for the 889M-token mix (`tokenize_text.py --max-train/--max-val`, `mix_text.py --max-tokens`): in the corpus
-      `info.json` files on the cloud machine, not exported.
+- [x] Exact FineWeb arguments for the 889M-token mix: `--max-train 600000 --max-val 5000`, no token cap in the mix (`REPRODUCIBILITY.md`, section 4).
 - [x] Wall-clock of teacher and student training: `REPRODUCIBILITY.md`, section 4.
